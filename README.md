@@ -9,6 +9,7 @@ be accurate enough to program the board or to build a compatible device.
 | Path | What |
 |---|---|
 | `spec/gx-spec.md` | Human-readable specification: conventions (bit/byte order), rendering model, FBC commands and status, raster ops, FHC, TEC, THC (timing, interrupts, cursor), DAC, card map and OS ABI, initialisation, programming recipes, context switching, variants/revisions, implementer checklist, sources, conflict register, open questions. |
+| `spec/gx-chips.md` | Chips and data sheets: which parts are on which board, the evidence, and what is missing. |
 | `spec/gx-registers.yaml` | Machine-readable register database (source of truth): blocks, offsets, access, context-save flags, bit fields with enums, card memory map, mmap ABI, revision table, variant-specific registers, per-item source keys and confidence (`documented` / `inferred` / `conflicting` / `unknown`). |
 | `generated/` | Built from the YAML by `tools/gxreg.py`: `gx_regs.h` (C offsets, `_SHIFT`, `_FIELD` masks, `_V_` enum values), `registers.md` (tables), `gx-registers.json`. Do not edit. |
 | `tools/gxreg.py` | Validates the YAML (alignment, overlaps, field widths, enum ranges, duplicate macros) and generates the outputs. |
@@ -40,23 +41,33 @@ open-source code disagree, the spec says so (§14.1 of the spec lists the
 conflicts and the resolution chosen).
 
 Other sources: the Bt458 and Bt467 data sheets (DAC), Curtis Priem's 1990
-papers (test window, rasteriser), and for the TurboGX and TurboGX+ Sun's
-STP3010 data sheet and TurboGX+ PROM (spec §12.1).
+papers (test window, rasteriser), and for the single-chip boards Sun's
+STP3010 data sheet, LSI's L64845 manual and three boot PROMs (spec §12.1).
+`spec/gx-chips.md` lists the chips on each board and which data sheets are
+missing.
 
 This project has not run anything on real hardware.
 
 ## Source documents
 
-`Inputs/doc/` holds the documents the spec cites, unmodified. They remain
+`Inputs/doc/` holds the documents the spec cites, unmodified except that the VRAM files
+are page extracts. They remain
 under their owners' copyright.
 
 | File | Document |
 |---|---|
 | `Sun_GX_FBC_Jan1988.pdf` | Sun GX FBC manual, January 1988 (scan, incomplete) |
 | `Sun_GX_TEC_Jan1988.pdf` | Sun GX TEC manual, January 1988 (scan, incomplete) |
+| `m14015-l64845-….pdf` | LSI Logic L64845 SGX (single-chip GX) technical manual, 1992 |
+| `L64845_datasheet.pdf` | Another scan of the same manual (no text layer) |
 | `STP3010.pdf` | Sun STP3010 TurboGX chip data sheet, July 1997 |
 | `BT458.pdf` | Bt458 RAMDAC data sheet |
 | `BT467.pdf` | Brooktree Bt467 RAMDAC data sheet |
+| `ICS1562B.pdf` | ICS1562B pixel-clock synthesizer data sheet |
+| `HM538123B.pdf`, `TC528128B.pdf`, `KM428C256.pdf` | VRAM data sheets (extracts from 1994 data books) |
+| `801-5399-10.pdf` | Sun *TurboGX/TurboGXplus Hardware Installation Guide*, November 1993 |
+| `Sun_FEH_Graphics_Sep2000.pdf` | Sun *Field Engineer Handbook*, graphics pages, September 2000 |
+| `IPX_cgsix_PROM_Maydell.txt` | SPARCstation IPX graphics PROM listing, annotated by Peter Maydell |
 | `802-7677.pdf` | Sun *Platform Notes: SMCC Frame Buffers*, April 1997 |
 | `priem1990.pdf` | C. Priem, "Developing the GX Graphics Accelerator Architecture", IEEE Micro, February 1990 |
 | `software-in-silicon-….pdf` | C. Priem, "Software in Silicon", Compcon Spring 1990 |

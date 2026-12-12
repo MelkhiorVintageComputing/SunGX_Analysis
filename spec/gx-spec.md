@@ -510,8 +510,8 @@ No Sun driver uses the TEC for 2D work (see §9); it exists for 3D/XGL.
 
 ### 6.1 Timing registers
 
-This section describes the original GX. The TurboGX+ PROM uses different
-registers (§12.1).
+This section describes the original two-chip GX. PROMs for the single-chip
+parts use different registers (§12.1).
 
 Horizontal values are in units of 16 pixels (32 pixels in 1600-wide
 8-pixel-multiplex mode), vertical in lines. Each value = (counter state at
@@ -729,7 +729,7 @@ drivers use only indices 4–7, so a compatible device can ignore the rest.
 | 0x000000 | ROM (SBus FCode PROM) | 64 KiB window | SBus only |
 | 0x200000 | DAC (Bt458; Bt467 on at least some TurboGX+) | 8 KiB page | 4 ports at +0,+4,+8,+C, data in bits 31:24 |
 | 0x240000 | DHC | 8 KiB | mapped by SBus drivers, contents **[unknown]** |
-| 0x280000 | ALT | 8 KiB | TurboGX+: pixel-clock synthesizer port (§12.1). Elsewhere **[unknown]**; sun4m PMC driver treats 0x280008 as a frame-buffer power-management register |
+| 0x280000 | ALT | 8 KiB | External device. Pixel-clock synthesizer on the TurboGX+ and LX (§12.1); unused on the GX; sun4m PMC driver treats 0x280008 as a frame-buffer power-management register |
 | 0x300000 | FHC CONFIG (also P4 ID register) | 4 KiB page | |
 | 0x301000 | THC | 4 KiB page | registers at +0x800..+0x9FC |
 | 0x380000 | ROM (P4 card) | 64 KiB | P4 only |
@@ -981,74 +981,92 @@ nominally requires idle for all attribute registers (ch.9).
 | 3 | Toshiba | never built |
 | 4 | Standard cell | not built |
 | 5 | LSC rev 2 | "buggy": no VRAM access while busy |
-| 6 | LSC rev 3 | |
-| 7, 8 | not named | known to the TurboGX+ PROM; a later chip than the LSC, perhaps the STP3010 **[inferred]** |
-| ≥ 11 | TurboGX | Linux heuristic; TME's 501-2325 model reports FBID 0x63, REV 0xB, THC REV 4 **[inferred]** |
+| 6 | LSC rev 3 | SPARCstation IPX |
+| 7 | not named | known to the PROMs; presumably LSC |
+| 8 | not named | LSC, on the 501-1672 GX |
+| 11 | TGX (STP3010) | TurboGX and TurboGX+ (NetBSD boot messages; TME agrees) |
 
 * GX vs GX+: `vmsize` 1 vs 4 MiB. GX+ (and TurboGX+) can hold two
   1152×900 buffers (`dblbuf`).
-* **"Quadro" family**: the TurboGX+. It changes the MISC double-buffer bits,
-  the FHC width field, the timing registers and the pixel clock. See §12.1.
-* **Chips**: revisions 0–2 are separate FBC and TEC chips. TurboGX boards use
-  one integrated chip, Sun's STP3010 "TGX" (§12.1). The **LSC** of REV 5 and 6
-  is an earlier chip: the STP3010 has a compatibility mode for boards designed
-  for "an LSC/LAF on a Duplo/Quadro configuration" [STP3010:p7]. What LSC and
-  LAF stand for is **[unknown]**.
+* **Chips**: REV 1 and 2 are separate FBC and TEC chips. REV 5 to 8 are the
+  **LSC**, the single-chip "SunGX" (LSI L1B5837 and others, also sold by LSI
+  as the L64845). REV 11 is the **TGX** (LSI L1A7625, Sun STP3010). See
+  `gx-chips.md` for parts, boards and data sheets.
+* The single-chip parts change the timing registers, add STRAP and use
+  another MISC double-buffer layout. See §12.1.
 * Low-cost double buffering on any GX: split planes 4+4 with PLANEMASK
   0xF0/0x0F and swap colour maps at vblank (sundiag `render_main`).
-* DAC: Bt458 (GX, TurboGX); Bt467 on at least some TurboGX+ (seen on
-  hardware), and the only one of the two able to drive 1600×1280 (§7.5,
-  §7.6). The TurboGX+ sets the `HIRES` boardrev bit ("hires dacs").
+* DAC: Bt458 (GX, TurboGX); Bt467 (TurboGX+, SPARCstation LX), the only one
+  of the two able to drive 1600×1280 (§7.5, §7.6). PROMs of both Bt467 boards
+  set the `HIRES` boardrev bit ("hires dacs").
 * Resolutions: FHC RES sets pitch 1024/1152/1280/1600; height and timing
   are entirely THC-programmed. The original GX driver never programs a pixel
-  clock; the TurboGX+ sets it through the ALT block (§12.1).
+  clock; the LSC selects one of two
+  oscillators, and TurboGX-generation boards and the LX program a synthesizer
+  through the ALT block (§12.1).
 * TEC/THC revision: HCMISC 19:16 (Sun debug prints call it "TEC rev").
 
-### 12.1 The TGX chip (STP3010) and the TurboGX+ (501-2253)
+### 12.1 Single-chip GX: LSC, TGX and the TurboGX+
 
-Sources: Sun's boot PROM for this board ("TurboGX 2.0", 1991) and a board
-photo, both from the tgx-plus-vesa-mod project (details in
-`work/notes/tgxplus.md`), and Sun's STP3010 data sheet (preliminary, July
-1997). The data sheet covers pins and electrical limits. It has no register
-tables, but its pin descriptions name several registers.
+Sources: three Sun boot PROMs (SPARCstation IPX and LX, both LSC; TurboGX+,
+TGX), LSI's L64845 "SGX" manual (1992) for the LSC, and Sun's STP3010 data
+sheet (1997) for the TGX. Neither manual has register tables. Details and
+links: `work/notes/tgxplus.md`, `gx-chips.md`.
 
-**What applies where.** The registers at THC 0x080–0x0CC belong to the chip,
-so a plain TurboGX should have them too **[inferred]**; the data sheet
-documents STRAP and the Sense Bus Register for the chip in general. The
-synthesizer, the strap value and the mode table are only known for the
-TurboGX+. STRAP, DAC_MUX, EXT_TRANSFER and SENSE_EN are Sun's names; other
-names below are ours.
+**What applies where.** Names starting with "Q_" in the YAML are ours.
 
-**The chip.** The STP3010 "TGX" combines FBC, TEC, cursor, video timing, VRAM
-control and the SBus interface. Sun claims "100 percent compatibility with
-previous GX implementations" [STP3010:p1]. The photographed board carries an LSI Logic
-part marked L1A7625, taken here to be the same chip: the owner of another
-TurboGX+ identifies it so, and the 18-column pin grid matches.
+| Feature | LSC | TGX |
+|---|---|---|
+| Timing registers THC 0x0A0–0x0CC | yes (IPX, LX) | yes |
+| STRAP, THC 0x094 | yes | yes, with more bits |
+| THC 0x090 "delay-value" | not written | written |
+| Sense Bus Register, THC 0x080 | not mentioned | yes |
+| MISC written as 0x00229540 | yes (IPX, LX) | yes |
+| Initial CONFIG | 0x03BB (IPX), 0x01BB (LX): window codes 11/11 | 0x01FF: 15/15 |
+| Monitor sense in CONFIG 27:24 | yes | yes |
+| Width field in CONFIG 12:10 | yes | yes |
 
-| Property | STP3010 |
-|---|---|
-| Core clock | 50 MHz maximum, 46.48 MHz nominal; asynchronous to SBus |
-| SBus | 16.67–25 MHz, 32-bit, 24 address bits; burst requests return an error |
-| Interrupt | SBus level 5, vertical blank, held until cleared |
-| VRAM | 1, 2 or 4 MB, 64-bit, one or two banks |
-| DAC | Bt458 or Bt467, 4 or 8 pixels per load clock |
-| Pixel clock source | MAIN_OSC, or ALT_OSC (117 MHz maximum) |
-| External selects | CS_ROM (PROM), CS_DAC (DAC), CS_ALT (ALT block) |
-| Peak rates claimed | 1600 Mpixel/s solid fill (VRAM block mode), 100 MFLOPS |
+Values below are the TurboGX+'s unless stated. The plain TurboGX carries the
+same TGX chip and the same synthesizer, so its registers should match
+**[inferred]**; its PROM has not been examined.
 
-It also claims two vectors per command, an 8×16 font FIFO and off-screen
-rendering, without saying how software uses them. Nothing in the examined
-drivers depends on them.
+| Property | LSC (as L64845) | TGX (STP3010) |
+|---|---|---|
+| MAIN_OSC | 92.9405 MHz | 100 MHz maximum |
+| Core clock | 46.47 MHz memory cycles; performance quoted at 23.24 MHz | 46.48 MHz nominal, 50 maximum |
+| SBus | 16.67–25 MHz, 32-bit, 24 address bits | same |
+| Interrupt | SBus level 5, vertical blank | same |
+| VRAM | 1 MB as documented; 2 and 4 MB boards exist | 1, 2 or 4 MB |
+| DAC | Bt458, 4 pixels per load clock (Bt467 on the LX) | Bt458 or Bt467, 4 or 8 pixels |
+| Pixel clock source | MAIN_OSC or ALT_OSC (117 MHz maximum) | same |
+| Claimed fill rate | 120 Mpixel/s horizontal | 1600 Mpixel/s, VRAM block mode |
+
+The STP3010 also claims two vectors per command, an 8×16 font FIFO and
+off-screen rendering, without saying how software uses them. Nothing in the
+examined drivers depends on them.
+
+**SBus behaviour** [L64845 ch. 4–7], for anyone building a compatible device:
+
+| Access | SBus clocks | Acknowledge |
+|---|---|---|
+| Register write | 3 (writes are buffered) | 32-bit |
+| Register read | 5 to 7 when idle | 32-bit |
+| DAC read or write | 4 | 32-bit, but only bits 31:24 connect |
+| ALT read or write | 5 | 32-bit |
+| PROM read | 8 | 8-bit; writes are acknowledged and ignored |
+| Burst | – | error |
+
+A slave has at most 255 clocks to respond.
 
 **The TurboGX+ board** adds a Bt467KG220, an ICS1562A programmable
 pixel-clock synthesizer, and 4 MiB of VRAM. Modes above 117 MHz exceed
-ALT_OSC's limit, so there the synthesizer must clock the DAC directly and give
-the chip something slower **[inferred]**.
+ALT_OSC's limit. The synthesizer's LOAD output runs at a quarter of the pixel
+clock (register 5 = 1), which would stay within it **[inferred]**.
 
 **Identity.** The PROM publishes `boardrev` = 0xA1 = HIRES | QUADRO | SETRES
-(§8.3). So "Quadro" in Sun's sources is this board type, and HIRES is set on a
-board with a Bt467. The PROM handles chip REV 5, 6, 7 and 8 by name, all
-identically.
+(§8.3). So "Quadro" in Sun's sources is the 4 MB board type. The LX
+reports 0x89 (HIRES | LSC | SETRES), or 0x91 (DUPLO) with its second megabyte;
+the IPX reports 0x08 (LSC).
 
 **FHC CONFIG.**
 
@@ -1064,12 +1082,13 @@ identically.
   bit: 000 = 1024, 010 = 1152, 100 = 1280, 110 = 1600, 001 = 1920,
   101 = 2048. Bit 9 selects the displayed buffer.
 * Initial value: RESET (0x8000), then 0x01FF, then DST_DISABLE (0x10000) is
-  set on every chip revision. This gives test-window codes **15/15** and CPU
-  = 0, unlike all earlier Sun code. The kernel drivers leave it alone for
+  set on every chip revision. This gives test-window codes **15/15**, where
+  other Sun code uses 11/11 or 0/0, and CPU = 0, as on the LX. The kernel drivers leave it alone for
   REV ≥ 5.
 
-**Video timing** uses new registers in the THC page. The PROM never writes
-the 1988 registers at 0x800–0x814.
+**Video timing** uses new registers in the THC page. None of the three PROMs
+writes the 1988 registers at 0x800–0x814. The IPX PROM computes 0x0A0, 0x0A4
+and 0x0AC one higher than shown here.
 
 | THC offset | Value | Meaning |
 |---|---|---|
@@ -1097,13 +1116,15 @@ STRAP (0x094) is a software-written register despite its name:
 | 23 | by mode | width below 1024; CONFIG is then programmed for twice the width | PROM |
 | 18 | 1 | VRAM DSF pin mode: 0 = compatible with LSC/LAF boards, 1 = one DSF pin per bank | data sheet |
 | 7 | by mode | monitor flag `0OFFSET`, probably no blanking pedestal **[inferred]** | PROM |
-| 6 | 1 | set again after programming the synthesizer; perhaps selects ALT_OSC as dot clock **[inferred]** | PROM |
+| 11 | not used | LSC: set this around a CONFIG write that changes DST_DISABLE | IPX, LX PROMs |
+| 6 | 1 | dot clock: 1 = ALT_OSC, 0 = MAIN_OSC (the IPX PROM clears it only for 92.9405 MHz) | PROMs |
 | 5 | 1 | core clock: 1 = MAIN_OSC, 0 = MAIN_OSC / 2 | data sheet |
 | 3 | 1 | DAC_MUX: 1 = 8 pixels per load clock, 0 = 4 | both |
+| 0 | 0 | second VRAM bank fitted (set by the LX PROM when it finds 2 MB) | LX PROM |
 
-The data sheet also puts the dot-clock source, the VRAM type and EXT_TRANSFER
-(take VRAM transfer requests from an external pin) in STRAP, without bit
-numbers. Bits 19, 16, 13, 12, 9, 4, 2 and 1 are also set on the TurboGX+. A
+The data sheet also puts the VRAM type and EXT_TRANSFER (take VRAM transfer
+requests from an external pin) in STRAP, without bit numbers. The LX's value is
+0x00001238. Bits 19, 16, 13, 12, 9, 4, 2 and 1 are also set on the TurboGX+. A
 wrong bit 5 would overclock the core or halve its speed, so copy the board's
 own value rather than inventing one.
 
@@ -1166,10 +1187,15 @@ f = 27 MHz × N / ((R+1) × 2^S)                 i.e. 2 × 13.5 MHz reference
 |---|---|
 | 0, 1 | R[3:0], R[6:4] |
 | 2 | A |
-| 3, 4 | M[3:0]; M[5:4] in bits 1:0 of register 4, whose bit 3 stays 1 |
-| 8 | 8 + VCO gain code. The PROM uses 4 for f × 2^S of 94.5–128 MHz, 5 for 148–234, 6 for 270 |
+| 3, 4 | M[3:0]; M[5:4] in bits 1:0 of register 4. Register 4 bit 3 = 1 doubles the prescaler (the factor 2 in the formula) |
+| 5 | N1: LOAD output divider; 1 = divide by 4 |
+| 6, 7 | N2: divider for an output the board may not use (FF on the TurboGX+, 00 on the LX) |
+| 8 | N2[8] in bit 3; VCO gain in bits 2:0. The data sheet allows 4 up to 120 MHz, 5 up to 200, 6 up to 260. The PROM uses 4 for f × 2^S of 94.5–128 MHz, 5 for 148–234, 6 for 270 |
+| 9, 10, 12 | phase detector, output control and test: A, 0, 0 in every known setting |
 | 11 | S, the post-divider |
-| 5, 6, 7, 9, 10, 12 | constant in every known setting: 1, F, F, A, 0, 0 |
+
+Field names are from the ICS1562B data sheet, the successor part. The LX PROM
+labels the 117 MHz setting 118.125 MHz, but the registers give 117.
 
 **Other modes on real boards.** The two projects report these working:
 800×600@72, 1280×1024@60, 1600×1200@60 and @75, 1920×1080@55 and
@@ -1177,10 +1203,11 @@ f = 27 MHz × N / ((R+1) × 2^S)                 i.e. 2 × 13.5 MHz reference
 at other 1920-wide settings were mostly "out of range" or a monitor that
 misidentified the mode, so they say more about the monitor than the board.
 
-**Double buffering.** Two independent Sun sources agree on the MISC layout
-below (bits 20 and up, and 16:15, as in §3): sundiag's `dbuf.c`, which says
-"Quadro family", and this PROM, whose MISC value 0x00229540 means "read
-buffer 0, write both" here but is nonsense in the 1988 layout.
+**Double buffering.** Sundiag's `dbuf.c` ("Quadro family") gives the MISC
+layout below; other MISC bits are as in §3. All three PROMs write 0x00229540,
+which means "read buffer 0, write both" here but is nonsense in the 1988
+layout. So the layout belongs to the single-chip parts in general, even on
+one-buffer boards such as the IPX **[inferred]**.
 
 | Where | Bits | Function |
 |---|---|---|
@@ -1201,7 +1228,8 @@ single-buffered use.
 
 **DAC.** The PROM writes index 6 = 0x43 and index 9 = 0x06 (0 IRE pedestal,
 SYNC output on), the Bt467 data sheet's own example. Sun therefore expected
-the extended registers to be reachable, i.e. CEXT high **[inferred]**.
+the extended registers to be reachable, i.e. CEXT high **[inferred]**. The LX
+PROM does the same.
 
 ## 13. Implementer's checklist (what software actually exercises)
 
@@ -1275,7 +1303,9 @@ Secondary (open source; see `work/notes/opensource.md` for URLs): NetBSD
 `bus/sbus/cgsix.cpp`, TME `sun-cgsix.c`, Sun "Writing FCode Programs" cg6
 sample.
 
-TurboGX: Sun STP3010 data sheet, July 1997 (`Inputs/doc/STP3010.pdf`).
+Single-chip GX: LSI L64845 SGX technical manual, 1992, and Sun STP3010 data
+sheet, July 1997 (both in `Inputs/doc/`); IPX PROM annotated by Peter Maydell;
+LX PROM detokenized by Malte Dehling. Links are in `gx-chips.md`.
 
 TurboGX+: https://github.com/mdehling/tgx-plus-vesa-mod (Sun's PROM,
 detokenized by Malte Dehling, and the board photo) and
@@ -1301,7 +1331,7 @@ Analysis notes with file:line citations: `work/notes/tgxplus.md`,
 | 9 | Timing 1152×900 refresh | manual 66.950 Hz vs its own totals 65.95 Hz | 65.95 Hz |
 | 10 | FCode timings 1024×1024 / 1152×870 HCHD | FCode doc 0x…54 vs manual 0x…58/0x…5A | manual (consistent widths) |
 | 11 | FHC RES=3 label | 1600×1200 (BSD/Linux) vs 1600×1280 (manual, TME, FCode) | 1600 wide; height from THC |
-| 12 | TurboGX revision ids | TME REV 0xB/THC 4 vs MAME VERSION 1/THC 1 | unresolved |
+| 12 | TurboGX revision ids | TME REV 0xB/THC 4 vs MAME VERSION 1/THC 1 | REV 11: real boards report it (NetBSD boot messages) |
 | 13 | Manual Table 3-1 Z rows | prints Y registers | assume Z (typo) |
 | 14 | P4 resolution decode | cgsix.c table vs p4reg.h codes | cg6 P4 shipped 1152×900 only |
 | 15 | Bt458 read at control index 0/1 | Bt467 sheet: 0x00/0x01; Bt458 sheet: invalid data | only test for 0x80 (= Bt467) |
@@ -1310,12 +1340,10 @@ Analysis notes with file:line citations: `work/notes/tgxplus.md`,
 ### 14.2 Open questions
 
 FBC 0x020–0x07C and 0x140–0x7FC; COLORn and I*COL{R,G,B,A} registers;
-DHC block; ALT block on boards other than the TurboGX+; THC 0x090, the
-remaining STRAP bits and the Sense Bus Register layout; the plain TurboGX's
-STRAP value and clock arrangement; which FHC REV values are STP3010s;
+DHC block; THC 0x090, the remaining STRAP bits and the Sense Bus Register
+layout; the plain TurboGX's STRAP value;
 TESTX/TESTY encoding; cache
 disable bits' function; why CPU=68020 on SPARC;
-whether any TurboGX+ has a DAC other than the Bt467;
 HRMONO/LINEAR/PICK in practice; exact OVERLAP/NONOVERLAP edge rules for
 non-rectangular objects; FONT queue depth; how software uses the STP3010's
 two-vector commands and font FIFO.

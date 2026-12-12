@@ -315,16 +315,16 @@ TEC Hardware Configuration (system page, FHC page + 0x1000): video timing, misc/
 |---|---|---|---|---|
 | 0x080 | SENSE_BUS | rw |  | [TGX only] Sense Bus Register. SENSE_EN (bit unknown) = 1: VSYNC_TXD pin outputs vertical sync; 0: serial data to the sense bus. |
 | 0x090 | Q_DELAY | rw |  | [TURBOGX_PLUS only] Purpose unknown; the PROM writes 0x00017300. |
-| 0x094 | STRAP | rw |  | [TGX only] Board/clock configuration; the TurboGX+ PROM writes 0x000D327E first. Also holds dot-clock source, VRAM type and EXT_TRANSFER (bits unknown). |
-| 0x0a0 | Q_HSS | rw |  | [TURBOGX_PLUS only] Hsync start: hfp/ppc - 1 (ppc = pixels per load clock, 8). |
-| 0x0a4 | Q_HSE | rw |  | [TURBOGX_PLUS only] Hsync end: Q_HSS + hsync/ppc. |
-| 0x0a8 | Q_HDS | rw |  | [TURBOGX_PLUS only] Horizontal active start: Q_HSE + hbp/ppc. |
-| 0x0ac | Q_HSEDVS | rw |  | [TURBOGX_PLUS only] Q_HDE - (hsync - hfp)/ppc; hsync end during vsync (inferred). |
-| 0x0b0 | Q_HDE | rw |  | [TURBOGX_PLUS only] Horizontal active end: Q_HDS + width/ppc = line total - 1. |
-| 0x0c0 | Q_VSS | rw |  | [TURBOGX_PLUS only] Vsync start: vfp - 1. |
-| 0x0c4 | Q_VSE | rw |  | [TURBOGX_PLUS only] Vsync end: Q_VSS + vsync. |
-| 0x0c8 | Q_VDS | rw |  | [TURBOGX_PLUS only] Vertical active start: Q_VSE + vbp. |
-| 0x0cc | Q_VDE | rw |  | [TURBOGX_PLUS only] Vertical active end: Q_VDS + height = frame total - 1. |
+| 0x094 | STRAP | rw |  | [LSC, TGX only] Board/clock configuration; initially 0x000D327E on the TurboGX+, 0x00001238 on the LX. Also holds VRAM type and EXT_TRANSFER (bits unknown). |
+| 0x0a0 | Q_HSS | rw |  | [LSC, TGX only] Hsync start: hfp/ppc - 1 (ppc = pixels per load clock, 8). |
+| 0x0a4 | Q_HSE | rw |  | [LSC, TGX only] Hsync end: Q_HSS + hsync/ppc. |
+| 0x0a8 | Q_HDS | rw |  | [LSC, TGX only] Horizontal active start: Q_HSE + hbp/ppc. |
+| 0x0ac | Q_HSEDVS | rw |  | [LSC, TGX only] Q_HDE - (hsync - hfp)/ppc; hsync end during vsync (inferred). |
+| 0x0b0 | Q_HDE | rw |  | [LSC, TGX only] Horizontal active end: Q_HDS + width/ppc = line total - 1. |
+| 0x0c0 | Q_VSS | rw |  | [LSC, TGX only] Vsync start: vfp - 1. |
+| 0x0c4 | Q_VSE | rw |  | [LSC, TGX only] Vsync end: Q_VSS + vsync. |
+| 0x0c8 | Q_VDS | rw |  | [LSC, TGX only] Vertical active start: Q_VSE + vbp. |
+| 0x0cc | Q_VDE | rw |  | [LSC, TGX only] Vertical active end: Q_VDS + height = frame total - 1. |
 | 0x800 | HCHS | rw |  |  |
 | 0x804 | HCHSDVS | rw |  | Horizontal sync end during vertical sync (serration). Header name L_THC_HCHSDVB. |
 | 0x808 | HCHD | rw |  |  |
@@ -344,9 +344,11 @@ TEC Hardware Configuration (system page, FHC page + 0x1000): video timing, misc/
 | 23 | NARROW | rw | Set when width < 1024; CONFIG is then programmed for twice the width. |
 | 18 | ALT_DSF | rw | 0 = VRAM DSF pins compatible with LSC/LAF boards, 1 = one DSF pin per bank. |
 | 7 | ZERO_OFFSET | rw | **[inferred]** Monitor flag 0OFFSET; probably no blanking pedestal. |
-| 6 | CLOCK_READY | rw | **[inferred]** Set after programming the pixel clock; may select ALT_OSC as dot clock. |
+| 11 | CONFIG_UNLOCK | rw | LSC: set around a CONFIG write that changes DST_DISABLE. |
+| 6 | ALT_CLOCK | rw | Dot clock: 1 = ALT_OSC, 0 = MAIN_OSC. |
 | 5 | CORE_CLK_FULL | rw | Core clock: 1 = MAIN_OSC, 0 = MAIN_OSC/2 (50 MHz maximum). |
 | 3 | DAC_MUX | rw | 1 = 8 pixels per load clock, 0 = 4. |
+| 0 | BANK1 | rw | Second VRAM bank fitted (LX PROM). |
 
 ### THC.HCHS fields
 
@@ -505,11 +507,11 @@ Indirect registers (index in ADDR, data through CONTROL; bit numbers are chip da
 
 ## ALT
 
-Alternate registers. On the TurboGX+ this is the programming port of the ICS1562A pixel-clock synthesizer. The TGX chip only decodes a chip select (CS_ALT) for it; what other boards attach is unknown. The register name is ours.
+Alternate registers. On the TurboGX+ and SPARCstation LX this is the programming port of the ICS1562A pixel-clock synthesizer. The TGX chip only decodes a chip select (CS_ALT) for it; what other boards attach is unknown. The register name is ours.
 
 | Offset | Name | Access | Ctx | Description |
 |---|---|---|---|---|
-| 0x000 | CLOCK | wo |  | [TURBOGX_PLUS only] Synthesizer pins. Falling STROBE latches NIBBLE as register address, rising STROBE latches it as data. See spec 12.1 for the sequence. |
+| 0x000 | CLOCK | wo |  | [TURBOGX_PLUS, SS_LX only] Synthesizer pins. Falling STROBE latches NIBBLE as register address, rising STROBE latches it as data. See spec 12.1 for the sequence. |
 
 ### ALT.CLOCK fields
 

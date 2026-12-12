@@ -1580,13 +1580,16 @@
      "offset": 148,
      "access": "rw",
      "boards": [
+      "LSC",
       "TGX"
      ],
-     "description": "Board/clock configuration; the TurboGX+ PROM writes 0x000D327E first. Also holds dot-clock source, VRAM type and EXT_TRANSFER (bits unknown).",
+     "description": "Board/clock configuration; initially 0x000D327E on the TurboGX+, 0x00001238 on the LX. Also holds VRAM type and EXT_TRANSFER (bits unknown).",
      "src": [
       "STP3010:p6",
       "STP3010:p7",
-      "TGXP_PROM"
+      "TGXP_PROM",
+      "IPX_PROM",
+      "LX_PROM"
      ],
      "fields": [
       {
@@ -1611,10 +1614,14 @@
        "confidence": "inferred"
       },
       {
-       "name": "CLOCK_READY",
+       "name": "CONFIG_UNLOCK",
+       "bits": "11",
+       "description": "LSC: set around a CONFIG write that changes DST_DISABLE."
+      },
+      {
+       "name": "ALT_CLOCK",
        "bits": "6",
-       "description": "Set after programming the pixel clock; may select ALT_OSC as dot clock.",
-       "confidence": "inferred"
+       "description": "Dot clock: 1 = ALT_OSC, 0 = MAIN_OSC."
       },
       {
        "name": "CORE_CLK_FULL",
@@ -1625,6 +1632,11 @@
        "name": "DAC_MUX",
        "bits": "3",
        "description": "1 = 8 pixels per load clock, 0 = 4."
+      },
+      {
+       "name": "BANK1",
+       "bits": "0",
+       "description": "Second VRAM bank fitted (LX PROM)."
       }
      ]
     },
@@ -1633,11 +1645,14 @@
      "offset": 160,
      "access": "rw",
      "boards": [
-      "TURBOGX_PLUS"
+      "LSC",
+      "TGX"
      ],
      "description": "Hsync start: hfp/ppc - 1 (ppc = pixels per load clock, 8).",
      "src": [
-      "TGXP_PROM"
+      "TGXP_PROM",
+      "IPX_PROM",
+      "LX_PROM"
      ]
     },
     {
@@ -1645,11 +1660,14 @@
      "offset": 164,
      "access": "rw",
      "boards": [
-      "TURBOGX_PLUS"
+      "LSC",
+      "TGX"
      ],
      "description": "Hsync end: Q_HSS + hsync/ppc.",
      "src": [
-      "TGXP_PROM"
+      "TGXP_PROM",
+      "IPX_PROM",
+      "LX_PROM"
      ]
     },
     {
@@ -1657,11 +1675,14 @@
      "offset": 168,
      "access": "rw",
      "boards": [
-      "TURBOGX_PLUS"
+      "LSC",
+      "TGX"
      ],
      "description": "Horizontal active start: Q_HSE + hbp/ppc.",
      "src": [
-      "TGXP_PROM"
+      "TGXP_PROM",
+      "IPX_PROM",
+      "LX_PROM"
      ]
     },
     {
@@ -1669,11 +1690,14 @@
      "offset": 172,
      "access": "rw",
      "boards": [
-      "TURBOGX_PLUS"
+      "LSC",
+      "TGX"
      ],
      "description": "Q_HDE - (hsync - hfp)/ppc; hsync end during vsync (inferred).",
      "src": [
-      "TGXP_PROM"
+      "TGXP_PROM",
+      "IPX_PROM",
+      "LX_PROM"
      ]
     },
     {
@@ -1681,11 +1705,14 @@
      "offset": 176,
      "access": "rw",
      "boards": [
-      "TURBOGX_PLUS"
+      "LSC",
+      "TGX"
      ],
      "description": "Horizontal active end: Q_HDS + width/ppc = line total - 1.",
      "src": [
-      "TGXP_PROM"
+      "TGXP_PROM",
+      "IPX_PROM",
+      "LX_PROM"
      ]
     },
     {
@@ -1693,11 +1720,14 @@
      "offset": 192,
      "access": "rw",
      "boards": [
-      "TURBOGX_PLUS"
+      "LSC",
+      "TGX"
      ],
      "description": "Vsync start: vfp - 1.",
      "src": [
-      "TGXP_PROM"
+      "TGXP_PROM",
+      "IPX_PROM",
+      "LX_PROM"
      ]
     },
     {
@@ -1705,11 +1735,14 @@
      "offset": 196,
      "access": "rw",
      "boards": [
-      "TURBOGX_PLUS"
+      "LSC",
+      "TGX"
      ],
      "description": "Vsync end: Q_VSS + vsync.",
      "src": [
-      "TGXP_PROM"
+      "TGXP_PROM",
+      "IPX_PROM",
+      "LX_PROM"
      ]
     },
     {
@@ -1717,11 +1750,14 @@
      "offset": 200,
      "access": "rw",
      "boards": [
-      "TURBOGX_PLUS"
+      "LSC",
+      "TGX"
      ],
      "description": "Vertical active start: Q_VSE + vbp.",
      "src": [
-      "TGXP_PROM"
+      "TGXP_PROM",
+      "IPX_PROM",
+      "LX_PROM"
      ]
     },
     {
@@ -1729,11 +1765,14 @@
      "offset": 204,
      "access": "rw",
      "boards": [
-      "TURBOGX_PLUS"
+      "LSC",
+      "TGX"
      ],
      "description": "Vertical active end: Q_VDS + height = frame total - 1.",
      "src": [
-      "TGXP_PROM"
+      "TGXP_PROM",
+      "IPX_PROM",
+      "LX_PROM"
      ]
     },
     {
@@ -2396,7 +2435,7 @@
   },
   {
    "name": "ALT",
-   "description": "Alternate registers. On the TurboGX+ this is the programming port of the ICS1562A pixel-clock synthesizer. The TGX chip only decodes a chip select (CS_ALT) for it; what other boards attach is unknown. The register name is ours.\n",
+   "description": "Alternate registers. On the TurboGX+ and SPARCstation LX this is the programming port of the ICS1562A pixel-clock synthesizer. The TGX chip only decodes a chip select (CS_ALT) for it; what other boards attach is unknown. The register name is ours.\n",
    "page_size": 8192,
    "registers": [
     {
@@ -2404,11 +2443,13 @@
      "offset": 0,
      "access": "wo",
      "boards": [
-      "TURBOGX_PLUS"
+      "TURBOGX_PLUS",
+      "SS_LX"
      ],
      "description": "Synthesizer pins. Falling STROBE latches NIBBLE as register address, rising STROBE latches it as data. See spec 12.1 for the sequence.",
      "src": [
-      "TGXP_PROM"
+      "TGXP_PROM",
+      "LX_PROM"
      ],
      "fields": [
       {
@@ -2427,6 +2468,9 @@
   }
  ],
  "sources": {
+  "L64845": "Inputs/doc/m14015-l64845-...pdf - LSI Logic L64845 SGX SBus Graphics Accelerator Technical Manual, 1992 (single-chip GX; no register tables)",
+  "IPX_PROM": "SPARCstation IPX cgsix PROM, 1991, annotated by P. Maydell: http://www.chiark.greenend.org.uk/~pmaydell/misc/cgsixdata.txt",
+  "LX_PROM": "SPARCstation LX cgsix PROM, detokenized: https://github.com/mdehling/sslx-vesa-mod sslx-cg6.fth",
   "TGXP_PROM": "Sun TurboGX+ 501-2253 boot PROM (TurboGX 2.0, 1991), detokenized: https://github.com/mdehling/tgx-plus-vesa-mod sun-tgx+.fth; see work/notes/tgxplus.md",
   "SUNTURBOGX": "https://github.com/MelkhiorVintageComputing/SunTurboGX - bt467.c (ICS1562 decoding), extra.fth (tested modes)",
   "HW_OWNER": "Observation of a physical TurboGX+ board by the project owner, Dec 2026",
@@ -2496,7 +2540,7 @@
    "name": "THC",
    "offset": 3149824,
    "size": 4096,
-   "description": "Registers at THC+0x800..0x9FC; also 0x080..0x0CC on the TGX chip."
+   "description": "Registers at THC+0x800..0x9FC; also 0x080..0x0CC on single-chip boards."
   },
   {
    "name": "FBC",
@@ -2566,18 +2610,20 @@
    "note": "'buggy': frame buffer must not be accessed while FBC busy (drivers context-switch the VRAM mapping)"
   },
   "6": {
-   "name": "LSC rev 3"
+   "name": "LSC rev 3",
+   "note": "SPARCstation IPX"
   },
   "7": {
-   "note": "known to the TurboGX+ PROM; name unknown"
+   "note": "known to the PROMs; presumably LSC",
+   "confidence": "inferred"
   },
   "8": {
-   "note": "known to the TurboGX+ PROM; name unknown"
+   "name": "LSC",
+   "note": "501-1672 GX"
   },
   "11": {
-   "name": "TurboGX",
-   "note": "Linux treats REV >= 11 as TurboGX; TME's 501-2325 model reports ID 0x63, REV 0xB",
-   "confidence": "inferred"
+   "name": "TGX (STP3010)",
+   "note": "501-2325 and 501-2253, from NetBSD boot messages; Linux treats REV >= 11 as TurboGX"
   }
  },
  "prom_properties": [

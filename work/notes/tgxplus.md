@@ -54,3 +54,11 @@ The user's own project; same board family and the same PROM words.
 - Slips in the sheet: 106 MHz (p14) vs 100 MHz (p6) maximum MAIN_OSC; "8 or 18" 128Kx8 VRAMs in
   Figure 3, surely 16; the package drawing shows 279 pins, the part has 223. Figure 3 does not
   list 256Kx8 VRAM, which the photographed board seems to use.
+
+## Other PROMs and manuals (added later on 2026-12-12)
+- IPX PROM (Maydell): chiprev 6, boardrev 8, MISC 0x229540, CONFIG 0x3BB, timing at THC 0xA0-0xCC,
+  STRAP bit 0x40 cleared only for oscillator 92940500, bit 0x800 set around the DST_DISABLE write.
+- LX PROM (Dehling; rebuilds byte-identical per its README): strap 0x1238, CONFIG 0x1BB, boardrev
+  0x89 / 0x91, STRAP bit 0 set when 2 MB found, Bt467 index 9 = 0x06, ICS1562 on ALT+0.
+- These replace the earlier assumption that the new registers and MISC layout were TurboGX+ only.
+- L64845 and STP3010 share the package and the pins checked (MAIN_OSC H3, ALT_OSC J4, CS_ROM L3).

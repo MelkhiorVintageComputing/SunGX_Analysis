@@ -1,0 +1,6 @@
+# Operating-system sources: separate clones, not redistributed
+/Inputs/OS/
+
+# Text and page images extracted from Inputs/doc
+/work/text/
+/work/pages/
