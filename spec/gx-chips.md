@@ -38,19 +38,20 @@ Notes:
   is probably another version of that chip **[inferred]**.
 * "LSC" is the name on Sun's GXplus board drawing [10]. A parts list calls a
   board "LEGOSC" [11], and LSI's manual cites a Sun "Single Chip GX Reference
-  Card", so LSC probably means "Lego Single Chip" **[inferred]**.
+  Card", so LSC probably means "Lego Single Chip" **[inferred]**. LEGO was the cg6's
+  project name, "Low End Graphics Option" [23].
 
 ## 2. Boards
 
 | Board | Sun part | Graphics chip | FHC REV | DAC | Clock | VRAM |
 |---|---|---|---|---|---|---|
-| P4 GX | 501-1374, -1505, -1532 | pair (no photo found) | 1 on one board [12] | ? | ? | 1 MB |
+| P4 GX | 501-1374, -1532; -1505 with Sun-3/80 backpanel | FBC + TEC [22] | 1 on one board [12] | "RAMDAC", type not given | ? | 1 MB |
 | GX, double-width SBus | 501-1481 | pair + L1A4841 | 1 [7] | AMD second source, ends in "-110JC" | 92.9405 MHz oscillator | 1 MB |
 | GX, double-width SBus | 501-1645 | pair + L1A4841 | 2 [7] | Bt458LPJ110 | 92.9405 MHz | 1 MB |
 | SPARCstation IPX | on board | L1B5837 [20] or AT&T 1134A2 [19] | 6 [13] | Brooktree, number not legible | 92.9405 and 105.561 MHz | 8 × TC528126AJ-10 [19], 1 MB |
 | GX | 501-1672 | AT&T 1134A2 | 8 [7] | Bt458LPJ135 | two oscillators | 1 MB |
 | GX | 501-1996 | L1B5837 | ? | Bt458LPJ135 | 92.9405 and 105.561 MHz | 8 × M5M482128AJ, 1 MB |
-| GXplus | 501-1717, -2018, -2039 | "LSC" [10] | ? | ? | 92.94 (×2), 105.5, 117 MHz | 4 MB |
+| GXplus | 501-1717, -2018, -2039 | "LSC" [10] | 6 on one board [7] | ? | 92.94 (×2), 105.5, 117 MHz | 4 MB |
 | SPARCstation LX | on board | AT&T 1134A2 | ? | Bt467KG230 | ICS1562M | 1 MB, 2 with VSIMM |
 | TurboGX | 501-2325 | L1A7625 / STP3010PGA | 11 [12] | Bt458LPJ135 | ICS1562M or AM-001 | 8 × 128K×8, 1 MB |
 | TurboGX, later | 501-2922 | L1A9765 | 11 (same PROM [7]) | Bt458LPJ135 | ICS1562AM-001 | 8 × HM538123BJ, 1 MB |
@@ -59,6 +60,22 @@ Notes:
 
 So **REV 1 and 2 are the chip pair, 5 to 8 the single-chip SunGX, and 11 the
 TGX**. REV 7 has not been seen on a named board.
+
+**P4 GX.** No photo found (searched 2026-12-12), only Sun's drawing [22]. It
+shows separate FBC and TEC chips, an FCode PROM, the RAMDAC, two columns of
+memory chips and a 13W3 connector, but no chip like the L1A4841. Sun lists it
+for the Sun-3/60, 3/80 and 3/4xx, and for the Sun-4/1xx, 4/3xx and 4/4xx.
+
+| Jumper | Default | Sun's description |
+|---|---|---|
+| J100 | out | Monitor ID |
+| J500 | 1-2 in | "V.Y. CLK memory control" |
+| J501 | out | "OSC 2 CLK" |
+| J900 | 2-3 in | 1152×900 (on 270-1532 boards) |
+
+Video is 1152×900, 61.8 kHz, 66 Hz. Current at 5 V is 3.5 A for the 501-1374
+and 4.9 A for the 501-1505 and 501-1532. The 3/60, 4/100 and 4/300 need boot
+PROM 3.0 or later.
 
 Sun's TurboGX manual gives a clock rate of 30 MHz for the TurboGX and 46 MHz
 for the TurboGX+ [14]; the GX runs at 23.24 MHz [L64845:B-4].
@@ -88,7 +105,7 @@ The TurboGX+ photo is described in `work/notes/tgxplus.md`.
    contents of the FHC and THC registers. It would probably define STRAP, the
    new timing registers and the test window: our largest remaining gaps.
 2. A complete FBC manual (chapter 4 is missing from our scan).
-3. A board photo showing an L1A6688, and a legible photo of a P4 GX.
+3. A board photo showing an L1A6688, and any photo of a P4 GX.
 4. L1A4841 (SIF) and AT&T 1134A2 documentation.
 5. GXplus Installation Guide, Sun 800-5940-10.
 
@@ -124,6 +141,10 @@ Web searches on 2026-12-12 found no copy of item 1 or 5.
     owner
 20. `Inputs/photos/ipx2_sungx.jpg`, a second SPARCstation IPX, same source
 21. Toshiba 1M DRAM / 1M VRAM data book, 1991, PDF pages 836–873
+22. Sun System Handbook, CG6 Color Frame Buffer:
+    https://www.sun3arc.org/FEH/Graphics/cg6.phtml and
+    https://archives.retrobridge.org/sun/system-handbook/3.4/Systems/Sun4/GRAPH_CG6_Clr_Frm_Bffr.html
+23. http://www.sunhelp.org/faq/FrameBufferHistory.html
 
 16 to 18 and 21 are extracts from scans on bitsavers.org (`components/`). Copies of 10,
 13, 14 and 15 are also in `Inputs/doc/`.
