@@ -15,7 +15,8 @@ expanded by `tools/gxreg.py` into `generated/gx_regs.h`,
 
 The GX ("cg6", internal code name **Lego**) is an 8-bit pseudo-colour frame
 buffer with a 2D rendering accelerator, designed by Curtis Priem at Sun
-(manuals v3.0, January 1988). Products: GX (SBus and P4/VME variants),
+(manuals v3.0, January 1988; "Lego" = Low End Graphics Option). Products:
+GX (SBus and P4 variants),
 GXplus (more VRAM: double-buffer capable / larger resolutions), TurboGX and
 TurboGXplus (faster revisions). All share the `cgsix` software interface.
 
@@ -27,15 +28,35 @@ Functional units:
 | FHC | (inside FBC) | system | FBC hardware configuration: ID, revision, cache disables, reset, screen width, host byte order. |
 | TEC | Transform Engine & Cursor | user | Optional fixed/floating-point 2D/3D coordinate transform and clip check, auto-loading the FBC. |
 | THC | (inside TEC) | system | Video timing generator, video enable, vertical-blank interrupt, 32×32×2 hardware cursor. |
-| DAC | Brooktree Bt458-class RAMDAC | system | 256-entry colour LUT + 3 overlay (cursor) colours, read/blink masks. |
+| DAC | Brooktree Bt458, or register-compatible Bt467 | system | 256-entry colour LUT + 3 overlay (cursor) colours, read/blink masks. |
 | VRAM | | user | 8 bits/pixel frame buffer ("dumb frame buffer", DFB), directly CPU-addressable. |
 
 All register accesses MUST be 32-bit, 32-bit aligned (FBC manual ch.2).
 
+### 1.0 Implementation and performance (original board)
+
+From Priem's papers and the June 1989 Hot Chips deck (§14). Useful for
+modelling timing; software does not depend on these numbers.
+
+* FBC: 43,000 gates, 223-pin PGA. 12 state machines, no microcode, 128-bit
+  (16-pixel) data path. TEC: 25,500 gates, 95-pin PGA, 64-entry register
+  file, 32-bit multiply/accumulate, about 50 MFLOPS.
+* VRAM: 32 chips of 64K×4 (1 MiB). PLANEMASK uses the VRAMs' write-per-bit
+  feature, so it costs no time.
+* FBC clock period: 43 ns. This equals 4 pixels at 92.9405 MHz (43.04 ns), so
+  the FBC clock is probably the DAC load clock on that board **[inferred]**.
+* 16 pixels per 3 clocks (129 ns) when the destination is not read; 7 clocks
+  (301 ns) for read-modify-write raster ops. Clearing 1152×900 thus takes
+  about 8.4 ms; Sun quotes 8 ms.
+* Object set-up: 2 clocks, 56 comparisons of the four vertices with each
+  other, the clip window and the test window, giving 44 status bits.
+* Host access to the accelerator: 350–500 ns per cycle on 1989 machines, so
+  the CPU is normally the bottleneck.
+
 ### 1.1 Conventions: endianness, bit and byte numbering
 
 Hosts: the GX was attached only to big-endian CPUs — MC68020/68030 Sun-3
-(3/60, 3/80 via P4) and SPARC (sun4 via P4; sun4c/sun4m via SBus). The FBC
+(3/60, 3/80, 3/470 via P4) and SPARC (sun4 via P4; sun4c/sun4m via SBus). The FBC
 nevertheless has an "80386" mode (FHC.CONFIG LITTLE_ENDIAN and CPU fields)
 that no shipped Sun software selects.
 
@@ -192,8 +213,10 @@ the frame buffer memory directly, (c) context switching.
 An object is **DRAW_HARDWARE** if it is DRAW_HIDDEN, or it surrounds the clip
 window, or all of:
 1. not DRAW_HIDDEN;
-2. it has only two active edges (i.e. convex in y: each scanline crosses at
-   most one span);
+2. it has only two active edges, i.e. every scan line crosses exactly one
+   span. Self-intersecting quads qualify if this holds: the "hourglass"
+   (0,0) (100,0) (0,100) (100,100) has two horizontal edges and two crossing
+   diagonals, and is drawn by the hardware;
 3. all vertices in [-2^14, 2^14-1];
 4. one of: (a) all vertices inside the *test window*; (b) it is a line and
    one end point is inside the test window; (c) all X inside the test window
@@ -201,10 +224,30 @@ window, or all of:
    (including horizontal/vertical lines).
 
 Otherwise DRAW_SOFTWARE (software must render, possibly using the FBC for
-horizontal spans/rectangles). The *test window* is the clip window grown by
-the TESTX/TESTY offsets held in FHC.CONFIG — a guard band that bounds the
-accumulator precision of the edge walkers **[inferred from ch.11 text;
-ch.4 "Testing Window" is missing from the scan]**.
+horizontal spans/rectangles).
+
+**Test window.** A rectangle surrounding the clip window, extended beyond its
+edges by programmable distances in x and y (TESTX/TESTY in FHC.CONFIG). Its
+purpose is a performance trade-off (Priem, IEEE Micro 1990): walking a long
+clipped edge produces no visible pixels, and beyond some distance the host
+does better by clipping in software. The size is therefore tunable per host;
+a compatible device that clips cheaply could accept more objects, but must
+then draw them correctly.
+
+* Encoding: 4-bit codes. The TurboGX+ PROM programs 15 (§12.1). Elsewhere Sun
+  programs 11, which the drivers describe
+  as "test window = 1K x 1K"; 0 on FBC0 disables the margin. A power-of-two
+  encoding is likely **[inferred; FBC manual ch.4 is missing]**.
+
+**Scan order.** The engine can draw top-to-bottom or bottom-to-top. If only
+the top vertex is outside the test window it starts at the bottom and stops
+at the clip edge, which is why condition 4(c) needs just one of the two
+vertical extremes inside.
+
+**Algorithm.** Two Bresenham engines run in parallel, one per active edge.
+Each scan line's two x values are sorted into left and right, clipped, and
+the span is filled from the pattern. Because of the sort, crossing edges need
+no special case. Points and lines run both engines on the same edge.
 
 DRAW_VISIBLE / DRAW_INTERSECT / DRAW_HIDDEN report the object's relation to
 the clip window (fully inside / crossing / fully outside). Hidden objects
@@ -417,7 +460,7 @@ CONFIG (FHC+0x000, read-only alias at FBC+0x000):
 | 13 | LITTLE_ENDIAN | 0 = 68020/SPARC, 1 = 80386 bit/byte order |
 | 12:11 | RES | scanline width: 0=1024, 1=1152, 2=1280, 3=1600 |
 | 10:9 | CPU | 0 = SPARC, 1 = 68020, 2 = 80386 (FONT COLOR8 byte order and DFB emulation decoding) |
-| 8 | TEST | 1 = update TESTX/TESTY from this write |
+| 8 | TEST | 1 = update TESTX/TESTY from this write (test window: §3.4) |
 | 7:4 | TESTY (manual, 1988 header) / TESTX (Solaris header) **[conflict]** | test-window offset |
 | 3:0 | TESTX (manual, 1988 header) / TESTY (Solaris header) **[conflict]** | test-window offset |
 
@@ -466,6 +509,9 @@ No Sun driver uses the TEC for 2D work (see §9); it exists for 3D/XGL.
 ## 6. THC — video timing, interrupts, cursor
 
 ### 6.1 Timing registers
+
+This section describes the original GX. The TurboGX+ PROM uses different
+registers (§12.1).
 
 Horizontal values are in units of 16 pixels (32 pixels in 1600-wide
 8-pixel-multiplex mode), vertical in lines. Each value = (counter state at
@@ -636,12 +682,41 @@ The fastest grade in this 1999 data sheet is 165 MHz (others: 135, 125, 110,
 | 1024×768 | 70.4 MHz | 80 |
 | 1024×1024, 1152×900 | 92.94 MHz | 110 |
 | 1152×870 | 100 MHz | 110 |
-| 1600×1280 | 200 MHz | **none** |
+| 1600×1280 | 200 MHz | none; needs a Bt467-220 (§7.6) |
 
-The 1600×1280 mode also uses an 8-pixel multiplex, which the Bt458 lacks. A
-board supporting it must use a different DAC, so do not assume the Bt458
-register model there **[inferred; the part is unknown]**. The data sheet also
-does not cover the Bt467 that MAME reports for TurboGX+.
+The 1600×1280 mode also uses an 8-pixel multiplex, which the Bt458 lacks.
+
+### 7.6 Bt467
+
+The Bt467 (`Inputs/doc/BT467.pdf`, Rev. D, 1994) is the 8:1-multiplexed,
+Bt458-register-compatible part, offered at 170 and 220 MHz and aimed at
+1600×1280. It fits the GX's 1600-wide mode exactly: 8 pixels per load, 200
+MHz pixel clock. At least some TurboGX+ boards carry it: the project owner
+has one, and MAME models the board that way. Whether Sun fitted another
+RAMDAC on other TurboGX+ boards is **[unknown]**, so probe the ID register
+rather than inferring the part from the board name.
+
+§7.1–7.4 apply unchanged, except:
+
+| Topic | Bt458 | Bt467 |
+|---|---|---|
+| Input multiplex | 4:1 or 5:1 (CR7) | always 8:1; CR7 is ignored |
+| SYNC*/BLANK* resolution | 4 or 5 pixels | 8 pixels |
+| Sync on green | built in | separate PLL/SYNC pin, off unless enabled in command register 2 |
+| Black/blank pedestal | 7.5 IRE | 0 IRE, or 7.5 via command register 2 bit 6 |
+| Control index 0 (ID) | invalid address | 0x80 |
+| Control index 1 (revision) | invalid address | high nibble = revision letter (0xB2 for Rev. B) |
+| Read data valid after CE* | 75 ns | 45 ns |
+
+To identify the part, write 0 to ADDR and read CONTROL: 0x80 means Bt467.
+Treat any other value as Bt458. The Bt467 sheet says a Bt458 returns 0x00,
+but the Bt458 sheet only promises "invalid data" **[conflict]**.
+
+Control indices 8–0x0E (command registers 1 and 2, test register 1,
+signatures; see the YAML) respond only when the CEXT pin is high. The
+TurboGX+ PROM writes command register 2 = 0x06, so CEXT is presumably high
+there **[inferred]**. That register is uninitialised at power-up. Kernel
+drivers use only indices 4–7, so a compatible device can ignore the rest.
 
 ---
 
@@ -652,9 +727,9 @@ does not cover the Bt467 that MAME reports for TurboGX+.
 | Offset | Block | Size | Notes |
 |---|---|---|---|
 | 0x000000 | ROM (SBus FCode PROM) | 64 KiB window | SBus only |
-| 0x200000 | DAC (Bt458; Bt467 on TurboGX+ per MAME) | 8 KiB page | 4 ports at +0,+4,+8,+C, data in bits 31:24 |
+| 0x200000 | DAC (Bt458; Bt467 on at least some TurboGX+) | 8 KiB page | 4 ports at +0,+4,+8,+C, data in bits 31:24 |
 | 0x240000 | DHC | 8 KiB | mapped by SBus drivers, contents **[unknown]** |
-| 0x280000 | ALT | 8 KiB | **[unknown]**; sun4m PMC driver treats 0x280008 as a frame-buffer power-management register |
+| 0x280000 | ALT | 8 KiB | TurboGX+: pixel-clock synthesizer port (§12.1). Elsewhere **[unknown]**; sun4m PMC driver treats 0x280008 as a frame-buffer power-management register |
 | 0x300000 | FHC CONFIG (also P4 ID register) | 4 KiB page | |
 | 0x301000 | THC | 4 KiB page | registers at +0x800..+0x9FC |
 | 0x380000 | ROM (P4 card) | 64 KiB | P4 only |
@@ -727,8 +802,8 @@ compatible device should come out of the PROM sequence in this state.
    0xBBB for 1152, 0x3BB for 1024, 0x1BBB for 1600; RES = 1, 0, 3). Revision
    quirks: REV 0 → add FROP_DISABLE|DST_DISABLE, TESTX/Y = 0 (P4: 0x090B00);
    REV 1 → add DST_DISABLE (0x10BBB). CPU is set to "68020" on every
-   SPARC system; CPU = SPARC (0) is never used by Sun software
-   **[unexplained]**.
+   SPARC system by the kernel drivers **[unexplained]**; the TurboGX+ PROM
+   uses 0 (§12.1).
 4. **TEC**: MV_MATRIX = CLIPCHECK = VDC_MATRIX = 0 ("turn off frobs in
    transform engine").
 5. **Cursor**: THC CURSOR_XY = 0xFFE0FFE0 (off-screen).
@@ -838,11 +913,11 @@ in software; patterned lines may use PATTERN.
 
 RASTEROP POLYG=NONOVERLAP for area fills (Sun, Xsun). Triangle:
 IPOINT(p0), ITRI(p1), ITRI(p2), issue. Quad: IPOINT(p0), IQUAD(p1..p3),
-issue. Convex n-gon: fan of quads/triangles re-issuing IPOINT(p0). An
-object with more than two active edges (non-convex, e.g. a self-
-intersecting quad) is flagged DRAW_SOFTWARE; sundiag requires that the
-hardware bow-tie quad be bit-identical to pixrect's scan-line fill, so a
-compatible device must implement general-quad fill or raise the exception.
+issue. Convex n-gon: fan of quads/triangles re-issuing IPOINT(p0). A quad
+that has more than two active edges on some scan line is flagged
+DRAW_SOFTWARE. Self-intersection alone is not a reason for refusal: the
+hardware draws the hourglass of §3.4, and sundiag requires the result to be
+bit-identical to pixrect's scan-line fill.
 
 ### 10.8 Pattern / tile fill
 
@@ -907,26 +982,226 @@ nominally requires idle for all attribute registers (ch.9).
 | 4 | Standard cell | not built |
 | 5 | LSC rev 2 | "buggy": no VRAM access while busy |
 | 6 | LSC rev 3 | |
+| 7, 8 | not named | known to the TurboGX+ PROM; a later chip than the LSC, perhaps the STP3010 **[inferred]** |
 | ≥ 11 | TurboGX | Linux heuristic; TME's 501-2325 model reports FBID 0x63, REV 0xB, THC REV 4 **[inferred]** |
 
 * GX vs GX+: `vmsize` 1 vs 4 MiB. GX+ (and TurboGX+) can hold two
   1152×900 buffers (`dblbuf`).
-* **"Quadro family Lego"** double buffering (sundiag `dbuf.c`) uses a
-  register layout different from the 1988 MISC definition: THC HCMISC bits
-  21:20 = 01 "DB1 mode"; FBC MISC bits 23:22 = 01 "double-buffered
-  window"; MISC 11:10 / 9:8 = write enable buffer 0 / 1 (01 enable, 10
-  disable); MISC 13:12 = read buffer (01 = 0, 10 = 1); FHC CONFIG bit 9
-  (the CPU field's LSB) = displayed buffer; MISC bit 25 = request flip at
-  vblank, bit 24 = flip pending **[single source, low confidence]**.
+* **"Quadro" family**: the TurboGX+. It changes the MISC double-buffer bits,
+  the FHC width field, the timing registers and the pixel clock. See §12.1.
+* **Chips**: revisions 0–2 are separate FBC and TEC chips. TurboGX boards use
+  one integrated chip, Sun's STP3010 "TGX" (§12.1). The **LSC** of REV 5 and 6
+  is an earlier chip: the STP3010 has a compatibility mode for boards designed
+  for "an LSC/LAF on a Duplo/Quadro configuration" [STP3010:p7]. What LSC and
+  LAF stand for is **[unknown]**.
 * Low-cost double buffering on any GX: split planes 4+4 with PLANEMASK
   0xF0/0x0F and swap colour maps at vblank (sundiag `render_main`).
-* DAC: Bt458 (GX, TurboGX); Bt467 reported for TurboGX+ (MAME); `HIRES`
-  boardrev bit distinguishes DAC types. The 1600×1280 mode needs something
-  other than a Bt458 (§7.5).
+* DAC: Bt458 (GX, TurboGX); Bt467 on at least some TurboGX+ (seen on
+  hardware), and the only one of the two able to drive 1600×1280 (§7.5,
+  §7.6). The TurboGX+ sets the `HIRES` boardrev bit ("hires dacs").
 * Resolutions: FHC RES sets pitch 1024/1152/1280/1600; height and timing
-  are entirely THC-programmed; pixel clock is board-selected (not
-  programmed by any examined software) **[unknown]**.
+  are entirely THC-programmed. The original GX driver never programs a pixel
+  clock; the TurboGX+ sets it through the ALT block (§12.1).
 * TEC/THC revision: HCMISC 19:16 (Sun debug prints call it "TEC rev").
+
+### 12.1 The TGX chip (STP3010) and the TurboGX+ (501-2253)
+
+Sources: Sun's boot PROM for this board ("TurboGX 2.0", 1991) and a board
+photo, both from the tgx-plus-vesa-mod project (details in
+`work/notes/tgxplus.md`), and Sun's STP3010 data sheet (preliminary, July
+1997). The data sheet covers pins and electrical limits. It has no register
+tables, but its pin descriptions name several registers.
+
+**What applies where.** The registers at THC 0x080–0x0CC belong to the chip,
+so a plain TurboGX should have them too **[inferred]**; the data sheet
+documents STRAP and the Sense Bus Register for the chip in general. The
+synthesizer, the strap value and the mode table are only known for the
+TurboGX+. STRAP, DAC_MUX, EXT_TRANSFER and SENSE_EN are Sun's names; other
+names below are ours.
+
+**The chip.** The STP3010 "TGX" combines FBC, TEC, cursor, video timing, VRAM
+control and the SBus interface. Sun claims "100 percent compatibility with
+previous GX implementations" [STP3010:p1]. The photographed board carries an LSI Logic
+part marked L1A7625, taken here to be the same chip: the owner of another
+TurboGX+ identifies it so, and the 18-column pin grid matches.
+
+| Property | STP3010 |
+|---|---|
+| Core clock | 50 MHz maximum, 46.48 MHz nominal; asynchronous to SBus |
+| SBus | 16.67–25 MHz, 32-bit, 24 address bits; burst requests return an error |
+| Interrupt | SBus level 5, vertical blank, held until cleared |
+| VRAM | 1, 2 or 4 MB, 64-bit, one or two banks |
+| DAC | Bt458 or Bt467, 4 or 8 pixels per load clock |
+| Pixel clock source | MAIN_OSC, or ALT_OSC (117 MHz maximum) |
+| External selects | CS_ROM (PROM), CS_DAC (DAC), CS_ALT (ALT block) |
+| Peak rates claimed | 1600 Mpixel/s solid fill (VRAM block mode), 100 MFLOPS |
+
+It also claims two vectors per command, an 8×16 font FIFO and off-screen
+rendering, without saying how software uses them. Nothing in the examined
+drivers depends on them.
+
+**The TurboGX+ board** adds a Bt467KG220, an ICS1562A programmable
+pixel-clock synthesizer, and 4 MiB of VRAM. Modes above 117 MHz exceed
+ALT_OSC's limit, so there the synthesizer must clock the DAC directly and give
+the chip something slower **[inferred]**.
+
+**Identity.** The PROM publishes `boardrev` = 0xA1 = HIRES | QUADRO | SETRES
+(§8.3). So "Quadro" in Sun's sources is this board type, and HIRES is set on a
+board with a Bt467. The PROM handles chip REV 5, 6, 7 and 8 by name, all
+identically.
+
+**FHC CONFIG.**
+
+* Bits 27:24 carry the monitor sense lines (pins ID[2:0], from the 13W3
+  connector [STP3010:p5]), inverted: sense = 7 − FBID[3:0].
+  The PROM picks the default mode from them:
+
+| Sense | 7 | 6 | 5 | 4 | 3 | 2 | 1 | 0 |
+|---|---|---|---|---|---|---|---|---|
+| Mode | 1152×900@66 | 1152×900@76 | 1024×768@60 | 1152×900@76 | 1152×900@66 | 1280×1024@76 | 1600×1280@76 | 1024×768@77 |
+
+* The width field grows to bits 12:10, taking over the old CPU field's top
+  bit: 000 = 1024, 010 = 1152, 100 = 1280, 110 = 1600, 001 = 1920,
+  101 = 2048. Bit 9 selects the displayed buffer.
+* Initial value: RESET (0x8000), then 0x01FF, then DST_DISABLE (0x10000) is
+  set on every chip revision. This gives test-window codes **15/15** and CPU
+  = 0, unlike all earlier Sun code. The kernel drivers leave it alone for
+  REV ≥ 5.
+
+**Video timing** uses new registers in the THC page. The PROM never writes
+the 1988 registers at 0x800–0x814.
+
+| THC offset | Value | Meaning |
+|---|---|---|
+| 0x080 | not written | Sense Bus Register. SENSE_EN = 1: the VSYNC_TXD pin outputs vertical sync; 0: it sends serial data on the sense bus [STP3010:p8]. Bit positions **[unknown]** |
+| 0x090 | 0x00017300 | "delay-value"; purpose unknown |
+| 0x094 | 0x000D327E initially | STRAP, see below |
+| 0x0A0 | hfp/8 − 1 | hsync start |
+| 0x0A4 | [0A0] + hsync/8 | hsync end |
+| 0x0A8 | [0A4] + hbp/8 | active start |
+| 0x0AC | [0B0] − (hsync − hfp)/8 | hsync end during vsync **[inferred]** |
+| 0x0B0 | [0A8] + width/8 | active end = line total − 1 |
+| 0x0C0 | vfp − 1 | vsync start |
+| 0x0C4 | [0C0] + vsync | vsync end |
+| 0x0C8 | [0C4] + vbp | active start |
+| 0x0CC | [0C8] + height | active end = frame total − 1 |
+
+hfp/hbp/vfp/vbp are the front and back porches. Horizontal values are in load
+clocks of 8 pixels (4 if strap bit 3 is clear).
+
+STRAP (0x094) is a software-written register despite its name:
+
+| Bit | TurboGX+ | Meaning | Source |
+|---|---|---|---|
+| 25 | by mode | two buffers fit (2·w·h ≤ 4 MiB) | PROM |
+| 23 | by mode | width below 1024; CONFIG is then programmed for twice the width | PROM |
+| 18 | 1 | VRAM DSF pin mode: 0 = compatible with LSC/LAF boards, 1 = one DSF pin per bank | data sheet |
+| 7 | by mode | monitor flag `0OFFSET`, probably no blanking pedestal **[inferred]** | PROM |
+| 6 | 1 | set again after programming the synthesizer; perhaps selects ALT_OSC as dot clock **[inferred]** | PROM |
+| 5 | 1 | core clock: 1 = MAIN_OSC, 0 = MAIN_OSC / 2 | data sheet |
+| 3 | 1 | DAC_MUX: 1 = 8 pixels per load clock, 0 = 4 | both |
+
+The data sheet also puts the dot-clock source, the VRAM type and EXT_TRANSFER
+(take VRAM transfer requests from an external pin) in STRAP, without bit
+numbers. Bits 19, 16, 13, 12, 9, 4, 2 and 1 are also set on the TurboGX+. A
+wrong bit 5 would overclock the core or halve its speed, so copy the board's
+own value rather than inventing one.
+
+HCMISC.CYCLES = ceil(pixel clock / (8 × 1.76056 MHz)) − 4, at most 15: a fixed
+568 ns expressed in load clocks, less 4.
+
+Built-in modes (porches and sync in pixels/lines):
+
+| Mode | Pixel clock | hfp, hsync, hbp | vfp, vsync, vbp |
+|---|---|---|---|
+| 1024×768@60 | 64.125 MHz | 16, 128, 160 | 2, 6, 29 |
+| 1024×768@70 | 74.25 | 16, 136, 136 | 2, 6, 32 |
+| 1024×768@76 | 81 | 40, 128, 136 | 2, 4, 31 |
+| 1024×768@77 | 84.375 | 32, 128, 176 | 2, 4, 31 |
+| 1024×800@72 | 81 | 40, 128, 136 | 2, 4, 31 |
+| 1024×800@74 | 84.375 | 32, 128, 176 | 2, 4, 31 |
+| 1024×800@85 | 94.5 | 16, 128, 152 | 2, 4, 31 |
+| 1152×900@66 | 94.5 | 40, 128, 208 | 2, 4, 31 |
+| 1152×900@76 | 108 | 32, 128, 192 | 2, 4, 31 |
+| 1280×1024@67 | 117 | 16, 112, 224 | 2, 8, 33 |
+| 1280×1024@76 | 135 | 32, 64, 288 | 2, 8, 32 |
+| 1600×1280@76 | 216 | 24, 216, 280 | 2, 8, 50 |
+
+**Pixel clock.** The ALT block (0x280000) is the ICS1562A's programming port:
+a write to ALT+0 drives the data nibble on bits 31:28 and the strobe on bit
+27. One synthesizer register is loaded with four writes:
+
+```
+alt[0] = reg  << 28 | 1 << 27;   alt[0] = reg  << 28;             /* falling strobe: address */
+alt[0] = data << 28;             alt[0] = data << 28 | 1 << 27;   /* rising strobe: data */
+```
+
+Sequence: register 13 = 0; registers 0–12 from the table; register 15 = 0;
+register 13 = 0 thirty-two times; set THC+0x094 bit 6; wait 1 ms.
+
+| Clock (MHz) | Registers 0 … 12 |
+|---|---|
+| 47.25 | 5 0 0 2 8 1 f f c a 0 1 0 |
+| 54 | 4 0 2 2 8 1 f f c a 0 1 0 |
+| 64.125 | 3 0 1 2 8 1 f f c a 0 1 0 |
+| 74.25 | 5 0 3 4 8 1 f f d a 0 1 0 |
+| 81 | 6 0 0 5 8 1 f f d a 0 1 0 |
+| 84.375 | 3 0 1 3 8 1 f f d a 0 1 0 |
+| 94.5 | 2 0 0 2 8 1 f f d a 0 1 0 |
+| 108 | 3 0 2 4 8 1 f f d a 0 1 0 |
+| 117 | 2 0 2 3 8 1 f f d a 0 1 0 |
+| 135 | 3 0 4 5 8 1 f f e a 0 1 0 |
+| 189 | 2 0 0 2 8 1 f f d a 0 0 0 |
+| 216 | 3 0 2 4 8 1 f f d a 0 0 0 |
+
+The table follows this formula (decoded in the SunTurboGX project; it
+reproduces all twelve entries exactly), which gives values for other clocks:
+
+```
+N = (A == 0) ? 7·(M+1) : 6·(M+1) + A          with A ≤ M
+f = 27 MHz × N / ((R+1) × 2^S)                 i.e. 2 × 13.5 MHz reference
+```
+
+| Register | Contents |
+|---|---|
+| 0, 1 | R[3:0], R[6:4] |
+| 2 | A |
+| 3, 4 | M[3:0]; M[5:4] in bits 1:0 of register 4, whose bit 3 stays 1 |
+| 8 | 8 + VCO gain code. The PROM uses 4 for f × 2^S of 94.5–128 MHz, 5 for 148–234, 6 for 270 |
+| 11 | S, the post-divider |
+| 5, 6, 7, 9, 10, 12 | constant in every known setting: 1, F, F, A, 0, 0 |
+
+**Other modes on real boards.** The two projects report these working:
+800×600@72, 1280×1024@60, 1600×1200@60 and @75, 1920×1080@55 and
+1920×1200@60, plus 2048×1152@60 (marked "unsupported but works"). Failures
+at other 1920-wide settings were mostly "out of range" or a monitor that
+misidentified the mode, so they say more about the monitor than the board.
+
+**Double buffering.** Two independent Sun sources agree on the MISC layout
+below (bits 20 and up, and 16:15, as in §3): sundiag's `dbuf.c`, which says
+"Quadro family", and this PROM, whose MISC value 0x00229540 means "read
+buffer 0, write both" here but is nonsense in the 1988 layout.
+
+| Where | Bits | Function |
+|---|---|---|
+| FBC MISC | 25 | request a flip at vertical blank |
+| | 24 | flip pending (poll until 0) |
+| | 23:22 | 01 = double-buffered window |
+| | 13:12 | read buffer: 01 = 0, 10 = 1 |
+| | 11:10 | write buffer 0: 01 enable, 10 disable |
+| | 9:8 | write buffer 1: 01 enable, 10 disable |
+| THC HCMISC | 21:20 | 01 = "DB1 mode" |
+| FHC CONFIG | 9 | displayed buffer |
+| THC 0x094 | 25 | two buffers available |
+
+The flip bits, DB1 mode and CONFIG bit 9 rest on `dbuf.c` alone. The value the
+OS drivers write to MISC (0x0022B280, §9.1) uses the 1988 layout; here it
+reads as "buffer 0 unchanged, buffer 1 writes off", harmless for
+single-buffered use.
+
+**DAC.** The PROM writes index 6 = 0x43 and index 9 = 0x06 (0 IRE pedestal,
+SYNC output on), the Bt467 data sheet's own example. Sun therefore expected
+the extended registers to be reachable, i.e. CEXT high **[inferred]**.
 
 ## 13. Implementer's checklist (what software actually exercises)
 
@@ -935,7 +1210,7 @@ Minimum for SunOS/Solaris/NetBSD/Linux/X11 compatibility:
 1. FHC CONFIG readable (FBID 0x6x, REV, RES) and writable; FBC+0 alias.
 2. THC timing registers (for sizing), HCMISC (VIDEO, INTEN, INT W1C,
    REV), cursor XY + 2×32 rows, overlay via DAC OL0/OL1.
-3. Bt458 4-port DAC on data bits 31:24 (§7): commit on blue, ADDR access
+3. Bt458-compatible 4-port DAC on data bits 31:24 (§7): commit on blue, ADDR access
    resets the R/G/B counter, ADDR wraps at 0xFF, control registers readable
    and not auto-incremented.
 4. FBC: MISC with 2-bit "0 = unchanged" fields; RASTEROP full (f,b,s,d)
@@ -949,8 +1224,9 @@ Minimum for SunOS/Solaris/NetBSD/Linux/X11 compatibility:
    write semantics; MISC VBLANK W1C.
 5. TEC: MV/CLIP/VDC must accept writes of 0; DATA via INTERNAL0/1 for
    context switches; full transform pipeline only for sundiag/XGL.
-6. Report DRAW_SOFTWARE for non-convex objects (or rasterise them
-   exactly like pixrect).
+6. Draw every quad with two active edges per scan line, including
+   self-intersecting ones, with edges sorted on each line (§3.4). Report
+   DRAW_SOFTWARE when a scan line crosses four edges.
 
 Known emulator gaps (for comparison): MAME implements only IRECT ABS,
 FONT and BLIT (exclusive-end bug, fixed 1152 stride, status always 0, MODE
@@ -968,6 +1244,23 @@ Primary (Sun):
 * `Inputs/doc/BT458.pdf` — Bt457/Bt458 data sheet, Conexant L45801 Rev. N,
   2 September 1999 (not a Sun document; a later revision than the chips on
   1988-era boards).
+* `Inputs/doc/BT467.pdf` — Bt467 data sheet, Brooktree L467001 Rev. D, 1994
+  (scan; read through OCR).
+* `Inputs/doc/priem1990.pdf` — C. Priem, "Developing the GX Graphics
+  Accelerator Architecture", IEEE Micro, February 1990, pp. 44–54. Best
+  source for the test window, the rasteriser and memory timing.
+* `Inputs/doc/software-in-silicon-*.pdf` — C. Priem, "Software in Silicon",
+  Compcon Spring '90, pp. 195–197. Shorter version of the above.
+* `Inputs/doc/HC1.8.2.pdf` — Sun GX Series slides, Hot Chips 1, June 1989.
+  Feature list, block diagram, board layout, launch models.
+* `Inputs/doc/Sun Technology Journal 1 …1989.05.pdf` — SPARCstation 1
+  article, May 1989. One paragraph on the GX; no programming information.
+
+Cited by Priem but not available here: C. Malachowsky and C. Priem, "The GX
+Graphics Accelerator Architecture", SunTech Journal 2(4), Autumn 1989, pp.
+85–93; C. Malachowsky, "Designing a Low-Cost Scalable Graphics
+Accelerator", High Performance Systems X(5), May 1989, pp. 68–78. Priem also
+mentions 15 patent applications on the FBC and 6 on the TEC.
 * SunOS 4.1.3/4.1.4: `sys/sundev/cgsix.c` (P4), `sys/sbusdev/cgsix.c`,
   `sys/sundev/cg6reg.h`, `usr.lib/libpixrect/cg6/*`,
   `diagnostics/sundiag/tests/cg6/*` (incl. 1988 `lego-*-reg.h`).
@@ -982,7 +1275,15 @@ Secondary (open source; see `work/notes/opensource.md` for URLs): NetBSD
 `bus/sbus/cgsix.cpp`, TME `sun-cgsix.c`, Sun "Writing FCode Programs" cg6
 sample.
 
-Analysis notes with file:line citations: `work/notes/drivers.md`,
+TurboGX: Sun STP3010 data sheet, July 1997 (`Inputs/doc/STP3010.pdf`).
+
+TurboGX+: https://github.com/mdehling/tgx-plus-vesa-mod (Sun's PROM,
+detokenized by Malte Dehling, and the board photo) and
+https://github.com/MelkhiorVintageComputing/SunTurboGX (Romain Dolbeau:
+ICS1562 register decoding, and modes tested on hardware).
+
+Analysis notes with file:line citations: `work/notes/tgxplus.md`,
+`work/notes/drivers.md`,
 `work/notes/userland.md`, `work/notes/opensource.md`.
 
 ### 14.1 Conflict register
@@ -990,7 +1291,7 @@ Analysis notes with file:line citations: `work/notes/drivers.md`,
 | # | Topic | Sources disagree | Resolution used here |
 |---|---|---|---|
 | 1 | RASTEROP RAST/PLOT bits | manual + Sun headers 17/16; NetBSD/Xsun 18/17 | 17/16 (Sun) |
-| 2 | FHC TESTX/TESTY nibble order | manual + 1988 header: TESTY 7:4; Solaris/NetBSD: TESTX 7:4 | open; software always writes 11/11 |
+| 2 | FHC TESTX/TESTY nibble order | manual + 1988 header: TESTY 7:4; Solaris/NetBSD: TESTX 7:4 | open; software always writes equal codes (11/11, 15/15, 0/0) |
 | 3 | PATTALIGN sign | manual subtract; pixrect "adds" | add (pixrect) |
 | 4 | Cursor plane → overlay | manual A=MSB (OL1); all software A(0x900)=OL0; Bt458 data sheet confirms colour 1 = OL0 | software |
 | 5 | Cursor position origin | manual/NetBSD/X: top-left; OpenBSD +32 | top-left (manual) |
@@ -1003,13 +1304,18 @@ Analysis notes with file:line citations: `work/notes/drivers.md`,
 | 12 | TurboGX revision ids | TME REV 0xB/THC 4 vs MAME VERSION 1/THC 1 | unresolved |
 | 13 | Manual Table 3-1 Z rows | prints Y registers | assume Z (typo) |
 | 14 | P4 resolution decode | cgsix.c table vs p4reg.h codes | cg6 P4 shipped 1152×900 only |
+| 15 | Bt458 read at control index 0/1 | Bt467 sheet: 0x00/0x01; Bt458 sheet: invalid data | only test for 0x80 (= Bt467) |
+| 16 | FBC set-up time (2 clocks) | Micro: 86 ns; Compcon: 80 ns | 86 ns (matches the 43 ns clock) |
 
 ### 14.2 Open questions
 
 FBC 0x020–0x07C and 0x140–0x7FC; COLORn and I*COL{R,G,B,A} registers;
-DHC/ALT blocks; test-window exact definition (manual ch.4 missing); cache
-disable bits' function; why CPU=68020 on SPARC; pixel-clock selection;
-the DAC used for 1600×1280 (not a Bt458) and on TurboGX+;
+DHC block; ALT block on boards other than the TurboGX+; THC 0x090, the
+remaining STRAP bits and the Sense Bus Register layout; the plain TurboGX's
+STRAP value and clock arrangement; which FHC REV values are STP3010s;
+TESTX/TESTY encoding; cache
+disable bits' function; why CPU=68020 on SPARC;
+whether any TurboGX+ has a DAC other than the Bt467;
 HRMONO/LINEAR/PICK in practice; exact OVERLAP/NONOVERLAP edge rules for
-non-rectangular objects; FONT queue depth; TurboGX differences beyond
-speed; the Quadro double-buffer register layout.
+non-rectangular objects; FONT queue depth; how software uses the STP3010's
+two-vector commands and font FIFO.

@@ -1131,7 +1131,7 @@
        "name": "FBID",
        "bits": "31:24",
        "access": "ro",
-       "description": "Frame buffer ID from ID pins; 0x60 = CG6."
+       "description": "Frame buffer ID from ID pins; 0x60 = CG6. On the TurboGX+ bits 27:24 = 7 - monitor sense code."
       },
       {
        "name": "REV",
@@ -1194,7 +1194,7 @@
       {
        "name": "TEST",
        "bits": "8",
-       "description": "1 = load TESTX/TESTY from this write."
+       "description": "1 = load TESTX/TESTY from this write. They set how far the test window extends beyond the clip window (MICRO1990 p.48); code 11 is described as 1K x 1K by Sun drivers."
       },
       {
        "name": "TEST_HI",
@@ -1552,6 +1552,191 @@
    "page_size": 4096,
    "registers": [
     {
+     "name": "SENSE_BUS",
+     "offset": 128,
+     "access": "rw",
+     "boards": [
+      "TGX"
+     ],
+     "description": "Sense Bus Register. SENSE_EN (bit unknown) = 1: VSYNC_TXD pin outputs vertical sync; 0: serial data to the sense bus.",
+     "src": [
+      "STP3010:p8"
+     ]
+    },
+    {
+     "name": "Q_DELAY",
+     "offset": 144,
+     "access": "rw",
+     "boards": [
+      "TURBOGX_PLUS"
+     ],
+     "description": "Purpose unknown; the PROM writes 0x00017300.",
+     "src": [
+      "TGXP_PROM"
+     ]
+    },
+    {
+     "name": "STRAP",
+     "offset": 148,
+     "access": "rw",
+     "boards": [
+      "TGX"
+     ],
+     "description": "Board/clock configuration; the TurboGX+ PROM writes 0x000D327E first. Also holds dot-clock source, VRAM type and EXT_TRANSFER (bits unknown).",
+     "src": [
+      "STP3010:p6",
+      "STP3010:p7",
+      "TGXP_PROM"
+     ],
+     "fields": [
+      {
+       "name": "TWO_BUFFERS",
+       "bits": "25",
+       "description": "Set when two frame buffers fit in VRAM."
+      },
+      {
+       "name": "NARROW",
+       "bits": "23",
+       "description": "Set when width < 1024; CONFIG is then programmed for twice the width."
+      },
+      {
+       "name": "ALT_DSF",
+       "bits": "18",
+       "description": "0 = VRAM DSF pins compatible with LSC/LAF boards, 1 = one DSF pin per bank."
+      },
+      {
+       "name": "ZERO_OFFSET",
+       "bits": "7",
+       "description": "Monitor flag 0OFFSET; probably no blanking pedestal.",
+       "confidence": "inferred"
+      },
+      {
+       "name": "CLOCK_READY",
+       "bits": "6",
+       "description": "Set after programming the pixel clock; may select ALT_OSC as dot clock.",
+       "confidence": "inferred"
+      },
+      {
+       "name": "CORE_CLK_FULL",
+       "bits": "5",
+       "description": "Core clock: 1 = MAIN_OSC, 0 = MAIN_OSC/2 (50 MHz maximum)."
+      },
+      {
+       "name": "DAC_MUX",
+       "bits": "3",
+       "description": "1 = 8 pixels per load clock, 0 = 4."
+      }
+     ]
+    },
+    {
+     "name": "Q_HSS",
+     "offset": 160,
+     "access": "rw",
+     "boards": [
+      "TURBOGX_PLUS"
+     ],
+     "description": "Hsync start: hfp/ppc - 1 (ppc = pixels per load clock, 8).",
+     "src": [
+      "TGXP_PROM"
+     ]
+    },
+    {
+     "name": "Q_HSE",
+     "offset": 164,
+     "access": "rw",
+     "boards": [
+      "TURBOGX_PLUS"
+     ],
+     "description": "Hsync end: Q_HSS + hsync/ppc.",
+     "src": [
+      "TGXP_PROM"
+     ]
+    },
+    {
+     "name": "Q_HDS",
+     "offset": 168,
+     "access": "rw",
+     "boards": [
+      "TURBOGX_PLUS"
+     ],
+     "description": "Horizontal active start: Q_HSE + hbp/ppc.",
+     "src": [
+      "TGXP_PROM"
+     ]
+    },
+    {
+     "name": "Q_HSEDVS",
+     "offset": 172,
+     "access": "rw",
+     "boards": [
+      "TURBOGX_PLUS"
+     ],
+     "description": "Q_HDE - (hsync - hfp)/ppc; hsync end during vsync (inferred).",
+     "src": [
+      "TGXP_PROM"
+     ]
+    },
+    {
+     "name": "Q_HDE",
+     "offset": 176,
+     "access": "rw",
+     "boards": [
+      "TURBOGX_PLUS"
+     ],
+     "description": "Horizontal active end: Q_HDS + width/ppc = line total - 1.",
+     "src": [
+      "TGXP_PROM"
+     ]
+    },
+    {
+     "name": "Q_VSS",
+     "offset": 192,
+     "access": "rw",
+     "boards": [
+      "TURBOGX_PLUS"
+     ],
+     "description": "Vsync start: vfp - 1.",
+     "src": [
+      "TGXP_PROM"
+     ]
+    },
+    {
+     "name": "Q_VSE",
+     "offset": 196,
+     "access": "rw",
+     "boards": [
+      "TURBOGX_PLUS"
+     ],
+     "description": "Vsync end: Q_VSS + vsync.",
+     "src": [
+      "TGXP_PROM"
+     ]
+    },
+    {
+     "name": "Q_VDS",
+     "offset": 200,
+     "access": "rw",
+     "boards": [
+      "TURBOGX_PLUS"
+     ],
+     "description": "Vertical active start: Q_VSE + vbp.",
+     "src": [
+      "TGXP_PROM"
+     ]
+    },
+    {
+     "name": "Q_VDE",
+     "offset": 204,
+     "access": "rw",
+     "boards": [
+      "TURBOGX_PLUS"
+     ],
+     "description": "Vertical active end: Q_VDS + height = frame total - 1.",
+     "src": [
+      "TGXP_PROM"
+     ]
+    },
+    {
      "name": "HCHS",
      "offset": 2048,
      "access": "rw",
@@ -1771,7 +1956,7 @@
   },
   {
    "name": "DAC",
-   "description": "Brooktree Bt458 RAMDAC (256x24 palette, 4x24 overlay palette, three 8-bit DACs). The chip has an 8-bit bus; each of its four ports occupies one 32-bit word, with chip pins C0 = address bit 2 and C1 = address bit 3. Chip data D7:0 is on bus bits 31:24; ignore bits 23:0 on writes (Sun drivers leave other palette bytes there). The 1988 lego header recommends replicating the byte in the high and low bytes for early boards.\n",
+   "description": "Brooktree Bt458 RAMDAC, or the register-compatible Bt467 (256x24 palette, 4x24 overlay palette, three 8-bit DACs). The chip has an 8-bit bus; each of its four ports occupies one 32-bit word, with chip pins C0 = address bit 2 and C1 = address bit 3. Chip data D7:0 is on bus bits 31:24; ignore bits 23:0 on writes (Sun drivers leave other palette bytes there). The 1988 lego header recommends replicating the byte in the high and low bytes for early boards.\n",
    "page_size": 8192,
    "registers": [
     {
@@ -1888,7 +2073,7 @@
          "0": "MUX_4_1",
          "1": "MUX_5_1"
         },
-        "description": "Pixels loaded per LD* edge. The GX uses 4:1."
+        "description": "Pixels loaded per LD* edge. The GX uses 4:1. Ignored by the Bt467 (always 8:1)."
        },
        {
         "name": "RAM_ENABLE",
@@ -1970,6 +2155,163 @@
         "bits": "0"
        }
       ]
+     },
+     {
+      "name": "ID",
+      "index": 0,
+      "parts": [
+       "BT467"
+      ],
+      "access": "ro",
+      "description": "Part identification: 0x80 = Bt467. Not a valid index on the Bt458.",
+      "src": [
+       "BT467:p14"
+      ]
+     },
+     {
+      "name": "REVISION",
+      "index": 1,
+      "parts": [
+       "BT467"
+      ],
+      "access": "ro",
+      "description": "Revision letter in bits 7:4 (0xB2 for Rev. B); ignore bits 3:0.",
+      "src": [
+       "BT467:p14"
+      ]
+     },
+     {
+      "name": "COMMAND1",
+      "index": 8,
+      "parts": [
+       "BT467"
+      ],
+      "access": "ro",
+      "description": "Extended command register 1.",
+      "src": [
+       "BT467:p12"
+      ],
+      "fields": [
+       {
+        "name": "RGB_PHASE",
+        "bits": "7:6",
+        "enum": {
+         "0": "RED",
+         "1": "GREEN",
+         "2": "BLUE"
+        },
+        "description": "Position of the R/G/B sequence."
+       }
+      ]
+     },
+     {
+      "name": "COMMAND2",
+      "index": 9,
+      "parts": [
+       "BT467"
+      ],
+      "access": "rw",
+      "description": "Extended command register 2; not initialised at power-up.",
+      "src": [
+       "BT467:p13"
+      ],
+      "fields": [
+       {
+        "name": "PEDESTAL",
+        "bits": "6",
+        "enum": {
+         "0": "IRE_0",
+         "1": "IRE_7_5"
+        }
+       },
+       {
+        "name": "RAM_LOAD",
+        "bits": "5:4",
+        "enum": {
+         "0": "NORMAL",
+         "1": "RED",
+         "2": "GREEN",
+         "3": "BLUE"
+        },
+        "description": "Non-zero emulates a single-channel RAMDAC."
+       },
+       {
+        "name": "PLL_SOURCE",
+        "bits": "3",
+        "enum": {
+         "0": "SYNC",
+         "1": "BLANK"
+        }
+       },
+       {
+        "name": "PLLSYNC_ENABLE",
+        "bits": "2"
+       },
+       {
+        "name": "PLLSYNC_SELECT",
+        "bits": "1",
+        "enum": {
+         "0": "PLL",
+         "1": "SYNC"
+        }
+       },
+       {
+        "name": "TEST_MODE",
+        "bits": "0",
+        "enum": {
+         "0": "SIGNATURE",
+         "1": "STROBE"
+        }
+       }
+      ]
+     },
+     {
+      "name": "TEST1",
+      "index": 11,
+      "parts": [
+       "BT467"
+      ],
+      "access": "rw",
+      "description": "Pixel phase select (2:0) and DAC comparator (7:3); 0 for normal operation.",
+      "src": [
+       "BT467:p18"
+      ]
+     },
+     {
+      "name": "SIG_RED",
+      "index": 12,
+      "parts": [
+       "BT467"
+      ],
+      "access": "rw",
+      "description": "Red signature register.",
+      "src": [
+       "BT467:p16"
+      ]
+     },
+     {
+      "name": "SIG_GREEN",
+      "index": 13,
+      "parts": [
+       "BT467"
+      ],
+      "access": "rw",
+      "description": "Green signature register.",
+      "src": [
+       "BT467:p16"
+      ]
+     },
+     {
+      "name": "SIG_BLUE",
+      "index": 14,
+      "parts": [
+       "BT467"
+      ],
+      "access": "rw",
+      "description": "Blue signature register.",
+      "src": [
+       "BT467:p16"
+      ]
      }
     ]
    },
@@ -1997,34 +2339,102 @@
      "source": "overlay[3]"
     }
    ],
-   "limits": {
-    "max_pixel_clock_mhz": 165,
-    "speed_grades_mhz": [
-     80,
-     110,
-     125,
-     135,
-     165
-    ],
-    "input_mux": [
-     "4:1",
-     "5:1"
-    ],
-    "mpu_cycle_ns": {
-     "ce_low_min": 50,
-     "ce_high_min": 25,
-     "read_data_valid_max": 75
+   "parts": {
+    "BT458": {
+     "speed_grades_mhz": [
+      80,
+      110,
+      125,
+      135,
+      165
+     ],
+     "input_mux": [
+      "4:1",
+      "5:1"
+     ],
+     "mpu_cycle_ns": {
+      "ce_low_min": 50,
+      "ce_high_min": 25,
+      "read_data_valid_max": 75
+     },
+     "pipeline_delay_clocks": "6-10 after power-up; 8 after a clock-stop reset",
+     "src": [
+      "BT458"
+     ]
     },
-    "pipeline_delay_clocks": "6-10 after power-up; 8 after a clock-stop reset"
+    "BT467": {
+     "speed_grades_mhz": [
+      170,
+      220
+     ],
+     "input_mux": [
+      "8:1"
+     ],
+     "mpu_cycle_ns": {
+      "ce_low_min": [
+       50,
+       45
+      ],
+      "ce_high_min": 25,
+      "read_data_valid_max": 45
+     },
+     "pipeline_delay_clocks": "6-13 after power-up; 8 after a clock-stop reset",
+     "notes": "Register compatible with the Bt458. Fitted on at least some TurboGX+ (seen on hardware; also MAME); other RAMDACs on that board not ruled out. Needed for 1600x1280.",
+     "src": [
+      "BT467",
+      "HW_OWNER",
+      "OPENSOURCE_NOTES"
+     ]
+    }
    },
    "src": [
     "BT458",
+    "BT467",
     "LEGO_DAC_H",
     "CG6REG_H:cg6_cmap"
+   ]
+  },
+  {
+   "name": "ALT",
+   "description": "Alternate registers. On the TurboGX+ this is the programming port of the ICS1562A pixel-clock synthesizer. The TGX chip only decodes a chip select (CS_ALT) for it; what other boards attach is unknown. The register name is ours.\n",
+   "page_size": 8192,
+   "registers": [
+    {
+     "name": "CLOCK",
+     "offset": 0,
+     "access": "wo",
+     "boards": [
+      "TURBOGX_PLUS"
+     ],
+     "description": "Synthesizer pins. Falling STROBE latches NIBBLE as register address, rising STROBE latches it as data. See spec 12.1 for the sequence.",
+     "src": [
+      "TGXP_PROM"
+     ],
+     "fields": [
+      {
+       "name": "NIBBLE",
+       "bits": "31:28",
+       "description": "ICS1562A address/data nibble"
+      },
+      {
+       "name": "STROBE",
+       "bits": "27",
+       "description": "ICS1562A strobe"
+      }
+     ]
+    }
    ]
   }
  ],
  "sources": {
+  "TGXP_PROM": "Sun TurboGX+ 501-2253 boot PROM (TurboGX 2.0, 1991), detokenized: https://github.com/mdehling/tgx-plus-vesa-mod sun-tgx+.fth; see work/notes/tgxplus.md",
+  "SUNTURBOGX": "https://github.com/MelkhiorVintageComputing/SunTurboGX - bt467.c (ICS1562 decoding), extra.fth (tested modes)",
+  "HW_OWNER": "Observation of a physical TurboGX+ board by the project owner, Dec 2026",
+  "MICRO1990": "Inputs/doc/priem1990.pdf \u2014 C. Priem, Developing the GX Graphics Accelerator Architecture, IEEE Micro, Feb 1990, pp. 44-54",
+  "COMPCON1990": "Inputs/doc/software-in-silicon-the-methodology-behind-suns-gx-graphics-acce.pdf \u2014 C. Priem, Compcon Spring 1990, pp. 195-197",
+  "HC1989": "Inputs/doc/HC1.8.2.pdf \u2014 Sun GX Series slides, Hot Chips 1, June 1989",
+  "STP3010": "Inputs/doc/STP3010.pdf - Sun STP3010 TGX data sheet, preliminary, July 1997; pins and electrical, no register tables",
+  "BT467": "Inputs/doc/BT467.pdf \u2014 Brooktree Bt467 data sheet, Rev. D, 1994 (scan, OCR); locators are printed page numbers",
   "BT458": "Inputs/doc/BT458.pdf \u2014 Conexant (Brooktree) Bt457/Bt458 data sheet L45801 Rev. N, 2 Sep 1999; locators are printed page numbers",
   "FBCMAN": "Inputs/doc/Sun_GX_FBC_Jan1988.pdf \u2014 C. Priem, FBC Reference Manual v3.0, 21 Jan 1988 (scan incomplete: IPOINT/ILINE summary page and ch.4 Window Registers missing)",
   "TECMAN": "Inputs/doc/Sun_GX_TEC_Jan1988.pdf \u2014 C. Priem, Transformation Engine and Cursor Reference Manual v3.0, 21 Jan 1988 (ch.1 and start of register summary missing)",
@@ -2060,7 +2470,7 @@
    "name": "DAC",
    "offset": 2097152,
    "size": 8192,
-   "description": "Bt458 (Bt467 on TurboGX+ per MAME); data in bits 31:24."
+   "description": "Bt458 (Bt467 on TurboGX+); data in bits 31:24."
   },
   {
    "name": "DHC",
@@ -2073,7 +2483,7 @@
    "name": "ALT",
    "offset": 2621440,
    "size": 8192,
-   "description": "'Alternate registers'; sun4m PMC uses ALT+8 (0x280008) as frame-buffer power-management register.",
+   "description": "'Alternate registers'; clock synthesizer port on the TurboGX+, unknown elsewhere; sun4m PMC uses ALT+8 (0x280008) as frame-buffer power-management register.",
    "confidence": "unknown"
   },
   {
@@ -2086,7 +2496,7 @@
    "name": "THC",
    "offset": 3149824,
    "size": 4096,
-   "description": "Registers at THC+0x800..0x9FC."
+   "description": "Registers at THC+0x800..0x9FC; also 0x080..0x0CC on the TGX chip."
   },
   {
    "name": "FBC",
@@ -2158,6 +2568,12 @@
   "6": {
    "name": "LSC rev 3"
   },
+  "7": {
+   "note": "known to the TurboGX+ PROM; name unknown"
+  },
+  "8": {
+   "note": "known to the TurboGX+ PROM; name unknown"
+  },
   "11": {
    "name": "TurboGX",
    "note": "Linux treats REV >= 11 as TurboGX; TME's 501-2325 model reports ID 0x63, REV 0xB",
@@ -2190,56 +2606,457 @@
   "reg"
  ],
  "variants": {
-  "QUADRO_DBUF": {
-   "description": "Double-buffer controls of 'Quadro family Lego' boards (sundiag dbuf.c only; low confidence).",
-   "confidence": "inferred",
+  "TURBOGX_PLUS": {
+   "description": "TurboGX+ (501-2253), Sun's 'Quadro' board type, boardrev 0xA1. See spec 12.1.",
    "src": [
+    "TGXP_PROM",
     "DBUF_C"
    ],
    "fields": [
     {
-     "reg": "THC.HCMISC",
-     "bits": "21:20",
-     "value": 1,
-     "meaning": "DB1 mode enable"
+     "reg": "FBC.MISC",
+     "bits": "25",
+     "meaning": "request buffer flip at vblank",
+     "src": [
+      "DBUF_C"
+     ]
+    },
+    {
+     "reg": "FBC.MISC",
+     "bits": "24",
+     "meaning": "flip pending (poll until 0)",
+     "src": [
+      "DBUF_C"
+     ]
     },
     {
      "reg": "FBC.MISC",
      "bits": "23:22",
      "value": 1,
-     "meaning": "double-buffered window"
-    },
-    {
-     "reg": "FBC.MISC",
-     "bits": "11:10",
-     "meaning": "buffer 0 write: 01 enable, 10 disable"
-    },
-    {
-     "reg": "FBC.MISC",
-     "bits": "9:8",
-     "meaning": "buffer 1 write: 01 enable, 10 disable"
+     "meaning": "double-buffered window",
+     "src": [
+      "DBUF_C"
+     ]
     },
     {
      "reg": "FBC.MISC",
      "bits": "13:12",
-     "meaning": "read buffer: 01 = 0, 10 = 1"
+     "meaning": "read buffer: 01 = 0, 10 = 1",
+     "src": [
+      "DBUF_C",
+      "TGXP_PROM"
+     ]
     },
     {
      "reg": "FBC.MISC",
-     "bits": "25",
-     "meaning": "request buffer flip at vblank"
+     "bits": "11:10",
+     "meaning": "buffer 0 write: 01 enable, 10 disable",
+     "src": [
+      "DBUF_C",
+      "TGXP_PROM"
+     ]
     },
     {
      "reg": "FBC.MISC",
-     "bits": "24",
-     "meaning": "flip pending (poll until 0)"
+     "bits": "9:8",
+     "meaning": "buffer 1 write: 01 enable, 10 disable",
+     "src": [
+      "DBUF_C",
+      "TGXP_PROM"
+     ]
+    },
+    {
+     "reg": "THC.HCMISC",
+     "bits": "21:20",
+     "value": 1,
+     "meaning": "DB1 mode enable",
+     "src": [
+      "DBUF_C"
+     ]
+    },
+    {
+     "reg": "FHC.CONFIG",
+     "bits": "27:24",
+     "meaning": "7 - monitor sense code",
+     "src": [
+      "TGXP_PROM"
+     ]
+    },
+    {
+     "reg": "FHC.CONFIG",
+     "bits": "12:10",
+     "enum": {
+      "0": 1024,
+      "2": 1152,
+      "4": 1280,
+      "6": 1600,
+      "1": 1920,
+      "5": 2048
+     },
+     "meaning": "screen width (pitch)",
+     "src": [
+      "TGXP_PROM"
+     ]
     },
     {
      "reg": "FHC.CONFIG",
      "bits": "9",
-     "meaning": "displayed buffer (overlaps CPU field LSB)"
+     "meaning": "displayed buffer",
+     "src": [
+      "DBUF_C"
+     ]
     }
-   ]
+   ],
+   "default_mode_by_sense": {
+    "7": "1152x900@66",
+    "6": "1152x900@76",
+    "5": "1024x768@60",
+    "4": "1152x900@76",
+    "3": "1152x900@66",
+    "2": "1280x1024@76",
+    "1": "1600x1280@76",
+    "0": "1024x768@77"
+   },
+   "ics1562_registers": {
+    "47250000": [
+     5,
+     0,
+     0,
+     2,
+     8,
+     1,
+     15,
+     15,
+     12,
+     10,
+     0,
+     1,
+     0
+    ],
+    "54000000": [
+     4,
+     0,
+     2,
+     2,
+     8,
+     1,
+     15,
+     15,
+     12,
+     10,
+     0,
+     1,
+     0
+    ],
+    "64125000": [
+     3,
+     0,
+     1,
+     2,
+     8,
+     1,
+     15,
+     15,
+     12,
+     10,
+     0,
+     1,
+     0
+    ],
+    "74250000": [
+     5,
+     0,
+     3,
+     4,
+     8,
+     1,
+     15,
+     15,
+     13,
+     10,
+     0,
+     1,
+     0
+    ],
+    "81000000": [
+     6,
+     0,
+     0,
+     5,
+     8,
+     1,
+     15,
+     15,
+     13,
+     10,
+     0,
+     1,
+     0
+    ],
+    "84375000": [
+     3,
+     0,
+     1,
+     3,
+     8,
+     1,
+     15,
+     15,
+     13,
+     10,
+     0,
+     1,
+     0
+    ],
+    "94500000": [
+     2,
+     0,
+     0,
+     2,
+     8,
+     1,
+     15,
+     15,
+     13,
+     10,
+     0,
+     1,
+     0
+    ],
+    "108000000": [
+     3,
+     0,
+     2,
+     4,
+     8,
+     1,
+     15,
+     15,
+     13,
+     10,
+     0,
+     1,
+     0
+    ],
+    "117000000": [
+     2,
+     0,
+     2,
+     3,
+     8,
+     1,
+     15,
+     15,
+     13,
+     10,
+     0,
+     1,
+     0
+    ],
+    "135000000": [
+     3,
+     0,
+     4,
+     5,
+     8,
+     1,
+     15,
+     15,
+     14,
+     10,
+     0,
+     1,
+     0
+    ],
+    "189000000": [
+     2,
+     0,
+     0,
+     2,
+     8,
+     1,
+     15,
+     15,
+     13,
+     10,
+     0,
+     0,
+     0
+    ],
+    "216000000": [
+     3,
+     0,
+     2,
+     4,
+     8,
+     1,
+     15,
+     15,
+     13,
+     10,
+     0,
+     0,
+     0
+    ]
+   },
+   "modes": {
+    "1024x768@60": [
+     64125000,
+     48286,
+     60,
+     16,
+     128,
+     160,
+     1024,
+     2,
+     6,
+     29,
+     768
+    ],
+    "1024x768@70": [
+     74250000,
+     56593,
+     70,
+     16,
+     136,
+     136,
+     1024,
+     2,
+     6,
+     32,
+     768
+    ],
+    "1024x768@76": [
+     81000000,
+     61990,
+     76,
+     40,
+     128,
+     136,
+     1024,
+     2,
+     4,
+     31,
+     768
+    ],
+    "1024x768@77": [
+     84375000,
+     62040,
+     77,
+     32,
+     128,
+     176,
+     1024,
+     2,
+     4,
+     31,
+     768
+    ],
+    "1024x800@72": [
+     81000000,
+     60994,
+     73,
+     40,
+     128,
+     136,
+     1024,
+     2,
+     4,
+     31,
+     800
+    ],
+    "1024x800@74": [
+     84375000,
+     62040,
+     74,
+     32,
+     128,
+     176,
+     1024,
+     2,
+     4,
+     31,
+     800
+    ],
+    "1024x800@85": [
+     94500000,
+     71590,
+     85,
+     16,
+     128,
+     152,
+     1024,
+     2,
+     4,
+     31,
+     800
+    ],
+    "1152x900@66": [
+     94500000,
+     61845,
+     66,
+     40,
+     128,
+     208,
+     1152,
+     2,
+     4,
+     31,
+     900
+    ],
+    "1152x900@76": [
+     108000000,
+     71808,
+     76,
+     32,
+     128,
+     192,
+     1152,
+     2,
+     4,
+     31,
+     900
+    ],
+    "1280x1024@67": [
+     117000000,
+     71691,
+     67,
+     16,
+     112,
+     224,
+     1280,
+     2,
+     8,
+     33,
+     1024
+    ],
+    "1280x1024@76": [
+     135000000,
+     81128,
+     76,
+     32,
+     64,
+     288,
+     1280,
+     2,
+     8,
+     32,
+     1024
+    ],
+    "1600x1280@76": [
+     216000000,
+     101890,
+     76,
+     24,
+     216,
+     280,
+     1600,
+     2,
+     8,
+     50,
+     1280
+    ]
+   }
   }
  }
 }

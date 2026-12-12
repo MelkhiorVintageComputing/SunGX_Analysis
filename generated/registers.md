@@ -210,7 +210,7 @@ FBC Hardware Configuration (system page, protected; boot PROM programs it).
 
 | Bits | Field | Access | Values / description |
 |---|---|---|---|
-| 31:24 | FBID | ro | Frame buffer ID from ID pins; 0x60 = CG6. |
+| 31:24 | FBID | ro | Frame buffer ID from ID pins; 0x60 = CG6. On the TurboGX+ bits 27:24 = 7 - monitor sense code. |
 | 23:20 | REV | ro | FBC chip revision (see fbc_revisions). |
 | 19 | FROP_DISABLE | rw | 1 = disable fast ROPs. |
 | 18 | ROW_DISABLE | rw | 1 = disable row cache. |
@@ -220,7 +220,7 @@ FBC Hardware Configuration (system page, protected; boot PROM programs it).
 | 13 | LITTLE_ENDIAN | rw | Bit/byte reversal: 0 = 68020/SPARC, 1 = 80386. |
 | 12:11 | RES | rw | 0=W1024, 1=W1152, 2=W1280, 3=W1600; Screen width (scanline pitch) in pixels. |
 | 10:9 | CPU | rw | 0=SPARC, 1=M68020, 2=I386, 3=I386_ALT; Host bus/byte-lane decoding for FONT (COLOR8) and dumb-frame-buffer emulation. |
-| 8 | TEST | rw | 1 = load TESTX/TESTY from this write. |
+| 8 | TEST | rw | 1 = load TESTX/TESTY from this write. They set how far the test window extends beyond the clip window (MICRO1990 p.48); code 11 is described as 1K x 1K by Sun drivers. |
 | 7:4 | TEST_HI | rw | **[conflicting]** TESTY per 1988 manual & lego header; TESTX per Solaris cg6fbc.h (FHC_CONFIG_TESTX_SHIFT 4). |
 | 3:0 | TEST_LO | rw | **[conflicting]** TESTX per 1988 manual & lego header; TESTY per Solaris cg6fbc.h. |
 
@@ -313,6 +313,18 @@ TEC Hardware Configuration (system page, FHC page + 0x1000): video timing, misc/
 
 | Offset | Name | Access | Ctx | Description |
 |---|---|---|---|---|
+| 0x080 | SENSE_BUS | rw |  | [TGX only] Sense Bus Register. SENSE_EN (bit unknown) = 1: VSYNC_TXD pin outputs vertical sync; 0: serial data to the sense bus. |
+| 0x090 | Q_DELAY | rw |  | [TURBOGX_PLUS only] Purpose unknown; the PROM writes 0x00017300. |
+| 0x094 | STRAP | rw |  | [TGX only] Board/clock configuration; the TurboGX+ PROM writes 0x000D327E first. Also holds dot-clock source, VRAM type and EXT_TRANSFER (bits unknown). |
+| 0x0a0 | Q_HSS | rw |  | [TURBOGX_PLUS only] Hsync start: hfp/ppc - 1 (ppc = pixels per load clock, 8). |
+| 0x0a4 | Q_HSE | rw |  | [TURBOGX_PLUS only] Hsync end: Q_HSS + hsync/ppc. |
+| 0x0a8 | Q_HDS | rw |  | [TURBOGX_PLUS only] Horizontal active start: Q_HSE + hbp/ppc. |
+| 0x0ac | Q_HSEDVS | rw |  | [TURBOGX_PLUS only] Q_HDE - (hsync - hfp)/ppc; hsync end during vsync (inferred). |
+| 0x0b0 | Q_HDE | rw |  | [TURBOGX_PLUS only] Horizontal active end: Q_HDS + width/ppc = line total - 1. |
+| 0x0c0 | Q_VSS | rw |  | [TURBOGX_PLUS only] Vsync start: vfp - 1. |
+| 0x0c4 | Q_VSE | rw |  | [TURBOGX_PLUS only] Vsync end: Q_VSS + vsync. |
+| 0x0c8 | Q_VDS | rw |  | [TURBOGX_PLUS only] Vertical active start: Q_VSE + vbp. |
+| 0x0cc | Q_VDE | rw |  | [TURBOGX_PLUS only] Vertical active end: Q_VDS + height = frame total - 1. |
 | 0x800 | HCHS | rw |  |  |
 | 0x804 | HCHSDVS | rw |  | Horizontal sync end during vertical sync (serration). Header name L_THC_HCHSDVB. |
 | 0x808 | HCHD | rw |  |  |
@@ -323,6 +335,18 @@ TEC Hardware Configuration (system page, FHC page + 0x1000): video timing, misc/
 | 0x8fc | CURSOR_XY | rw |  | Cursor position of the upper-left corner, screen coordinates, signed 16-bit each: value = ((x - hotx) << 16) | ((y - hoty) & 0xffff). Sampled at start of vertical blank. 0xffe0ffe0 moves it off-screen. |
 | 0x900 (+0x4·n) | CURSORA0..31 | rw |  | Cursor plane A, row n; bit 31 = leftmost pixel. Drives Bt458 input OL0 per all software (manual Fig 6-1, read with the Bt458 truth table, implies OL1: conflict). Sun loads the cursor mask here. |
 | 0x980 (+0x4·n) | CURSORB0..31 | rw |  | Cursor plane B, row n; bit 31 = leftmost pixel. Drives OL1 per software. Sun loads mask AND image here. Overlay index = B<<1 | A; 0 = transparent. |
+
+### THC.STRAP fields
+
+| Bits | Field | Access | Values / description |
+|---|---|---|---|
+| 25 | TWO_BUFFERS | rw | Set when two frame buffers fit in VRAM. |
+| 23 | NARROW | rw | Set when width < 1024; CONFIG is then programmed for twice the width. |
+| 18 | ALT_DSF | rw | 0 = VRAM DSF pins compatible with LSC/LAF boards, 1 = one DSF pin per bank. |
+| 7 | ZERO_OFFSET | rw | **[inferred]** Monitor flag 0OFFSET; probably no blanking pedestal. |
+| 6 | CLOCK_READY | rw | **[inferred]** Set after programming the pixel clock; may select ALT_OSC as dot clock. |
+| 5 | CORE_CLK_FULL | rw | Core clock: 1 = MAIN_OSC, 0 = MAIN_OSC/2 (50 MHz maximum). |
+| 3 | DAC_MUX | rw | 1 = 8 pixels per load clock, 0 = 4. |
 
 ### THC.HCHS fields
 
@@ -390,7 +414,7 @@ TEC Hardware Configuration (system page, FHC page + 0x1000): video timing, misc/
 
 ## DAC
 
-Brooktree Bt458 RAMDAC (256x24 palette, 4x24 overlay palette, three 8-bit DACs). The chip has an 8-bit bus; each of its four ports occupies one 32-bit word, with chip pins C0 = address bit 2 and C1 = address bit 3. Chip data D7:0 is on bus bits 31:24; ignore bits 23:0 on writes (Sun drivers leave other palette bytes there). The 1988 lego header recommends replicating the byte in the high and low bytes for early boards.
+Brooktree Bt458 RAMDAC, or the register-compatible Bt467 (256x24 palette, 4x24 overlay palette, three 8-bit DACs). The chip has an 8-bit bus; each of its four ports occupies one 32-bit word, with chip pins C0 = address bit 2 and C1 = address bit 3. Chip data D7:0 is on bus bits 31:24; ignore bits 23:0 on writes (Sun drivers leave other palette bytes there). The 1988 lego header recommends replicating the byte in the high and low bytes for early boards.
 
 | Offset | Name | Access | Ctx | Description |
 |---|---|---|---|---|
@@ -407,6 +431,14 @@ Indirect registers (index in ADDR, data through CONTROL; bit numbers are chip da
 | 5 | BLINKMASK | rw | 0x00 | 1 = plane n blinks at the COMMAND rate; that plane's READMASK bit must also be 1. |
 | 6 | COMMAND | rw | 0x73 | Command register. Values in use: 0x73 (cg6_init, Linux, NetBSD), 0x43 (SunOS P4 attach), 0x40 (FCode sample; also the datasheet's no-overlay example). Drivers OR in 0x03 for the cursor. |
 | 7 | TEST | rw | 0x00 | Diagnostic read-back of the DAC inputs. Set exactly one colour enable; needs stable pixel data during the read. |
+| 0 | ID | ro |  | [BT467 only] Part identification: 0x80 = Bt467. Not a valid index on the Bt458. |
+| 1 | REVISION | ro |  | [BT467 only] Revision letter in bits 7:4 (0xB2 for Rev. B); ignore bits 3:0. |
+| 8 | COMMAND1 | ro |  | [BT467 only] Extended command register 1. |
+| 9 | COMMAND2 | rw |  | [BT467 only] Extended command register 2; not initialised at power-up. |
+| 11 | TEST1 | rw |  | [BT467 only] Pixel phase select (2:0) and DAC comparator (7:3); 0 for normal operation. |
+| 12 | SIG_RED | rw |  | [BT467 only] Red signature register. |
+| 13 | SIG_GREEN | rw |  | [BT467 only] Green signature register. |
+| 14 | SIG_BLUE | rw |  | [BT467 only] Blue signature register. |
 
 ### DAC.ADDR fields
 
@@ -436,7 +468,7 @@ Indirect registers (index in ADDR, data through CONTROL; bit numbers are chip da
 
 | Bits | Field | Access | Values / description |
 |---|---|---|---|
-| 7 | MUX | rw | 0=MUX_4_1, 1=MUX_5_1; Pixels loaded per LD* edge. The GX uses 4:1. |
+| 7 | MUX | rw | 0=MUX_4_1, 1=MUX_5_1; Pixels loaded per LD* edge. The GX uses 4:1. Ignored by the Bt467 (always 8:1). |
 | 6 | RAM_ENABLE | rw | 0=OVERLAY0, 1=PALETTE; Colour source when OL1:0 = 00. Must be 1 for a transparent cursor background. |
 | 5:4 | BLINK_RATE | rw | 0=ON16_OFF48, 1=ON16_OFF16, 2=ON32_OFF32, 3=ON64_OFF64; On/off times in vertical retraces. |
 | 3 | OL1_BLINK | rw | Blink overlay plane 1 (needs OL1_ENABLE). |
@@ -453,4 +485,36 @@ Indirect registers (index in ADDR, data through CONTROL; bit numbers are chip da
 | 2 | BLUE | rw |  |
 | 1 | GREEN | rw |  |
 | 0 | RED | rw |  |
+
+### DAC.COMMAND1 fields
+
+| Bits | Field | Access | Values / description |
+|---|---|---|---|
+| 7:6 | RGB_PHASE | ro | 0=RED, 1=GREEN, 2=BLUE; Position of the R/G/B sequence. |
+
+### DAC.COMMAND2 fields
+
+| Bits | Field | Access | Values / description |
+|---|---|---|---|
+| 6 | PEDESTAL | rw | 0=IRE_0, 1=IRE_7_5 |
+| 5:4 | RAM_LOAD | rw | 0=NORMAL, 1=RED, 2=GREEN, 3=BLUE; Non-zero emulates a single-channel RAMDAC. |
+| 3 | PLL_SOURCE | rw | 0=SYNC, 1=BLANK |
+| 2 | PLLSYNC_ENABLE | rw |  |
+| 1 | PLLSYNC_SELECT | rw | 0=PLL, 1=SYNC |
+| 0 | TEST_MODE | rw | 0=SIGNATURE, 1=STROBE |
+
+## ALT
+
+Alternate registers. On the TurboGX+ this is the programming port of the ICS1562A pixel-clock synthesizer. The TGX chip only decodes a chip select (CS_ALT) for it; what other boards attach is unknown. The register name is ours.
+
+| Offset | Name | Access | Ctx | Description |
+|---|---|---|---|---|
+| 0x000 | CLOCK | wo |  | [TURBOGX_PLUS only] Synthesizer pins. Falling STROBE latches NIBBLE as register address, rising STROBE latches it as data. See spec 12.1 for the sequence. |
+
+### ALT.CLOCK fields
+
+| Bits | Field | Access | Values / description |
+|---|---|---|---|
+| 31:28 | NIBBLE | wo | ICS1562A address/data nibble |
+| 27 | STROBE | wo | ICS1562A strobe |
 

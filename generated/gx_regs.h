@@ -669,6 +669,18 @@
 #define GX_TEC_COMMAND_C_INDEX_FIELD 0x0000003fu
 
 /* ---- THC: TEC Hardware Configuration (system page, FHC page + 0x1000): video timing, misc/interrupt control and the 32x32x2 hardware cursor */
+#define GX_THC_SENSE_BUS                0x080
+#define GX_THC_Q_DELAY                  0x090
+#define GX_THC_STRAP                    0x094
+#define GX_THC_Q_HSS                    0x0a0
+#define GX_THC_Q_HSE                    0x0a4
+#define GX_THC_Q_HDS                    0x0a8
+#define GX_THC_Q_HSEDVS                 0x0ac
+#define GX_THC_Q_HDE                    0x0b0
+#define GX_THC_Q_VSS                    0x0c0
+#define GX_THC_Q_VSE                    0x0c4
+#define GX_THC_Q_VDS                    0x0c8
+#define GX_THC_Q_VDE                    0x0cc
 #define GX_THC_HCHS                     0x800
 #define GX_THC_HCHSDVS                  0x804
 #define GX_THC_HCHD                     0x808
@@ -741,6 +753,20 @@
 #define GX_THC_CURSORB29                0x9f4
 #define GX_THC_CURSORB30                0x9f8
 #define GX_THC_CURSORB31                0x9fc
+#define GX_THC_STRAP_TWO_BUFFERS_SHIFT 25
+#define GX_THC_STRAP_TWO_BUFFERS_FIELD 0x02000000u
+#define GX_THC_STRAP_NARROW_SHIFT 23
+#define GX_THC_STRAP_NARROW_FIELD 0x00800000u
+#define GX_THC_STRAP_ALT_DSF_SHIFT 18
+#define GX_THC_STRAP_ALT_DSF_FIELD 0x00040000u
+#define GX_THC_STRAP_ZERO_OFFSET_SHIFT 7
+#define GX_THC_STRAP_ZERO_OFFSET_FIELD 0x00000080u
+#define GX_THC_STRAP_CLOCK_READY_SHIFT 6
+#define GX_THC_STRAP_CLOCK_READY_FIELD 0x00000040u
+#define GX_THC_STRAP_CORE_CLK_FULL_SHIFT 5
+#define GX_THC_STRAP_CORE_CLK_FULL_FIELD 0x00000020u
+#define GX_THC_STRAP_DAC_MUX_SHIFT 3
+#define GX_THC_STRAP_DAC_MUX_FIELD 0x00000008u
 #define GX_THC_HCHS_HSS_SHIFT 16
 #define GX_THC_HCHS_HSS_FIELD 0x007f0000u
 #define GX_THC_HCHS_HSE_SHIFT 0
@@ -792,7 +818,7 @@
 #define GX_THC_CURSOR_XY_Y_SHIFT 0
 #define GX_THC_CURSOR_XY_Y_FIELD 0x0000ffffu
 
-/* ---- DAC: Brooktree Bt458 RAMDAC (256x24 palette, 4x24 overlay palette, three 8-bit DACs) */
+/* ---- DAC: Brooktree Bt458 RAMDAC, or the register-compatible Bt467 (256x24 palette, 4x24 overlay palette, three 8-bit DACs) */
 #define GX_DAC_ADDR                     0x000
 #define GX_DAC_PALETTE                  0x004
 #define GX_DAC_CONTROL                  0x008
@@ -802,6 +828,14 @@
 #define GX_DAC_IDX_BLINKMASK            5
 #define GX_DAC_IDX_COMMAND              6
 #define GX_DAC_IDX_TEST                 7
+#define GX_DAC_IDX_ID                   0
+#define GX_DAC_IDX_REVISION             1
+#define GX_DAC_IDX_COMMAND1             8
+#define GX_DAC_IDX_COMMAND2             9
+#define GX_DAC_IDX_TEST1                11
+#define GX_DAC_IDX_SIG_RED              12
+#define GX_DAC_IDX_SIG_GREEN            13
+#define GX_DAC_IDX_SIG_BLUE             14
 #define GX_DAC_ADDR_INDEX_SHIFT 24
 #define GX_DAC_ADDR_INDEX_FIELD 0xff000000u
 #define GX_DAC_PALETTE_DATA_SHIFT 24
@@ -844,5 +878,41 @@
 #define GX_DAC_TEST_GREEN_FIELD 0x00000002u
 #define GX_DAC_TEST_RED_SHIFT 0
 #define GX_DAC_TEST_RED_FIELD 0x00000001u
+#define GX_DAC_COMMAND1_RGB_PHASE_SHIFT 6
+#define GX_DAC_COMMAND1_RGB_PHASE_FIELD 0x000000c0u
+#define GX_DAC_COMMAND1_RGB_PHASE_V_RED (0x0u << 6)
+#define GX_DAC_COMMAND1_RGB_PHASE_V_GREEN (0x1u << 6)
+#define GX_DAC_COMMAND1_RGB_PHASE_V_BLUE (0x2u << 6)
+#define GX_DAC_COMMAND2_PEDESTAL_SHIFT 6
+#define GX_DAC_COMMAND2_PEDESTAL_FIELD 0x00000040u
+#define GX_DAC_COMMAND2_PEDESTAL_V_IRE_0 (0x0u << 6)
+#define GX_DAC_COMMAND2_PEDESTAL_V_IRE_7_5 (0x1u << 6)
+#define GX_DAC_COMMAND2_RAM_LOAD_SHIFT 4
+#define GX_DAC_COMMAND2_RAM_LOAD_FIELD 0x00000030u
+#define GX_DAC_COMMAND2_RAM_LOAD_V_NORMAL (0x0u << 4)
+#define GX_DAC_COMMAND2_RAM_LOAD_V_RED (0x1u << 4)
+#define GX_DAC_COMMAND2_RAM_LOAD_V_GREEN (0x2u << 4)
+#define GX_DAC_COMMAND2_RAM_LOAD_V_BLUE (0x3u << 4)
+#define GX_DAC_COMMAND2_PLL_SOURCE_SHIFT 3
+#define GX_DAC_COMMAND2_PLL_SOURCE_FIELD 0x00000008u
+#define GX_DAC_COMMAND2_PLL_SOURCE_V_SYNC (0x0u << 3)
+#define GX_DAC_COMMAND2_PLL_SOURCE_V_BLANK (0x1u << 3)
+#define GX_DAC_COMMAND2_PLLSYNC_ENABLE_SHIFT 2
+#define GX_DAC_COMMAND2_PLLSYNC_ENABLE_FIELD 0x00000004u
+#define GX_DAC_COMMAND2_PLLSYNC_SELECT_SHIFT 1
+#define GX_DAC_COMMAND2_PLLSYNC_SELECT_FIELD 0x00000002u
+#define GX_DAC_COMMAND2_PLLSYNC_SELECT_V_PLL (0x0u << 1)
+#define GX_DAC_COMMAND2_PLLSYNC_SELECT_V_SYNC (0x1u << 1)
+#define GX_DAC_COMMAND2_TEST_MODE_SHIFT 0
+#define GX_DAC_COMMAND2_TEST_MODE_FIELD 0x00000001u
+#define GX_DAC_COMMAND2_TEST_MODE_V_SIGNATURE (0x0u << 0)
+#define GX_DAC_COMMAND2_TEST_MODE_V_STROBE (0x1u << 0)
+
+/* ---- ALT: Alternate registers */
+#define GX_ALT_CLOCK                    0x000
+#define GX_ALT_CLOCK_NIBBLE_SHIFT 28
+#define GX_ALT_CLOCK_NIBBLE_FIELD 0xf0000000u
+#define GX_ALT_CLOCK_STROBE_SHIFT 27
+#define GX_ALT_CLOCK_STROBE_FIELD 0x08000000u
 
 #endif /* GX_REGS_H */

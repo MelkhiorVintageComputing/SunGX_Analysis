@@ -160,6 +160,8 @@ def gen_markdown(db):
             name = reg["name"] + (f"0..{arr['count'] - 1}" if arr else "")
             off = f"0x{reg['offset']:03x}" + (f" (+{arr['stride']:#x}·n)" if arr else "")
             desc = " ".join(str(reg.get("description", "")).split())
+            if reg.get("boards"):
+                desc = f"[{', '.join(reg['boards'])} only] " + desc
             if reg.get("confidence") in ("unknown", "conflicting"):
                 desc = f"**[{reg['confidence']}]** " + desc
             out.append(f"| {off} | {name} | {reg.get('access', 'rw')} | {'y' if reg.get('ctx') else ''} | {desc} |")
@@ -174,7 +176,9 @@ def gen_markdown(db):
             out += ["", f"Indirect registers (index in {ind['select']}, data through {ind['port']}; bit numbers are chip data bits, "
                     f"add {ind['data_shift']} for bus bits):", "", "| Index | Name | Access | Init | Description |", "|---|---|---|---|---|"]
             for r in indirect(block):
-                out.append(f"| {r['index']} | {r['name']} | {r['access']} | 0x{r['init']:02x} | {r['description']} |")
+                init = f"0x{r['init']:02x}" if "init" in r else ""
+                only = f"[{', '.join(r['parts'])} only] " if r.get("parts") else ""
+                out.append(f"| {r['index']} | {r['name']} | {r['access']} | {init} | {only}{r['description']} |")
         out.append("")
         for reg in block.get("registers", []) + indirect(block):
             fields = [f for f in reg.get("fields", []) or [] if "ref" not in f]
