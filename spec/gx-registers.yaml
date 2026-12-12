@@ -1,0 +1,754 @@
+# Sun GX (cg6 / "Lego") register database — machine-readable.
+#
+# Conventions
+#   offset   : byte offset from the block base (all registers are 32-bit,
+#              32-bit aligned; the hardware supports 32-bit accesses ONLY
+#              to registers — FBC manual ch.2).
+#   bits     : "msb:lsb" or "n". Bit 31 = MSB (mask 0x80000000), bit 0 = LSB of
+#              the 32-bit word, as on the big-endian 68k/SPARC hosts. Bits 31:24
+#              are the byte at the LOWEST address. Sun's C bitfield structs are
+#              MSB-first (see tools/check_bitfields.py).
+#   access   : rw | ro | wo | w1c (write-1-to-clear) | special (see notes)
+#   ctx      : true if Sun's software treats the register as context state
+#              that must be saved/restored on a context switch.
+#   array    : {count, stride} — the register is replicated; NAME gets the
+#              index appended (generator expands this).
+#   enum     : value -> symbolic name, for multi-bit fields.
+#   src      : list of source keys (see `sources:` at the end) plus locator.
+#   confidence: documented | inferred | conflicting | unknown
+#
+# Field encodings named "2-bit command fields" (value 0 = IGNORE/"leave the
+# current setting unchanged") are characteristic of the FBC: writing 0 to
+# such a field does not alter the corresponding internal state. This lets
+# software change one mode without read-modify-write.
+
+meta:
+  device: "Sun GX family (cg6): GX, GXplus, TurboGX, TurboGXplus"
+  chips: [FBC (frame buffer controller), TEC (transform engine & cursor),
+          FHC (FBC hardware config, in FBC chip), THC (TEC hardware config, in TEC chip),
+          DAC (Brooktree Bt458-class RAMDAC)]
+  schema_version: 1
+
+blocks:
+
+# ---------------------------------------------------------------------------
+- name: FBC
+  description: >
+    Frame Buffer Controller user registers: 2D rendering engine
+    (DRAW from PATTERN, FONT from CPU, BLIT frame-buffer-to-frame-buffer).
+    User-accessible page; 76 user registers, 33 of which need restoring on a
+    context switch (FBC manual ch.2).
+  page_size: 0x1000
+  registers:
+
+  - name: CONFIG
+    offset: 0x000
+    access: ro
+    description: >
+      Read-only alias of the FHC CONFIG register. Writes through the FBC
+      page are ignored (FBC manual ch.11). See FHC.CONFIG for fields.
+    alias_of: FHC.CONFIG
+    src: [FBCMAN:ch11, CG6FBC_H:466]
+
+  - name: MISC
+    offset: 0x004
+    access: rw
+    ctx: true
+    description: "Miscellaneous mode register. All 2-bit fields: 0 = leave unchanged."
+    src: [FBCMAN:ch10, CG6FBC_H:56]
+    fields:
+    - {name: BLIT_SRC_CHK, bits: "21:20", enum: {0: IGNORE, 1: EXCLUDE_SRC, 2: INCLUDE_SRC, 3: ILLEGAL},
+       description: "Whether BLIT exception logic considers the source rectangle vs clip window (L_FBC_MISC_BLIT_NOSRC / _SRC)."}
+    - {name: VBLANK_OCCURRED, bits: "19", access: w1c,
+       description: "Set at every vertical blank; write 1 to clear. For polling instead of interrupts."}
+    - {name: DATA, bits: "18:17", enum: {0: IGNORE, 1: COLOR8, 2: COLOR1, 3: HRMONO},
+       description: "Addressing/data mode: COLOR8 = 8 planes/pixel; COLOR1 = 1-bit source expanded to 8 planes via FCOLOR/BCOLOR; HRMONO = anti-aliased subpixel mono (see ch.10)."}
+    - {name: DRAW, bits: "16:15", enum: {0: IGNORE, 1: RENDER, 2: PICK, 3: ILLEGAL},
+       description: "RENDER draws; PICK only clips and accumulates ACC_PICK."}
+    - {name: BWRITE0, bits: "14:13", enum: {0: IGNORE, 1: ENABLE, 2: DISABLE, 3: ILLEGAL}, description: "Write enable buffer 0."}
+    - {name: BWRITE1, bits: "12:11", enum: {0: IGNORE, 1: ENABLE, 2: DISABLE, 3: ILLEGAL}, description: "Write enable buffer 1."}
+    - {name: BREAD, bits: "10:9", enum: {0: IGNORE, 1: BUFFER0, 2: BUFFER1, 3: ILLEGAL}, description: "Buffer reads come from."}
+    - {name: BDISP, bits: "8:7", enum: {0: IGNORE, 1: BUFFER0, 2: BUFFER1, 3: ILLEGAL}, description: "Buffer displayed."}
+    - {name: INDEX_MOD, bits: "6", description: "1 = load INDEX from bits 5:4 on this write."}
+    - {name: INDEX, bits: "5:4", description: "Current indexed-address-register vertex INDEX (0..3)."}
+
+  - name: CLIPCHECK
+    offset: 0x008
+    access: rw
+    ctx: true
+    description: >
+      Z/clip-check status per vertex, autoloaded from the TEC. 2 bits per
+      vertex register per axis: CLIP_X(v) at bit 2v, CLIP_Y(v) at 8+2v,
+      CLIP_Z(v) at 16+2v; codes IN=0, LT=1, GT=2, BACK=3. Writing a Z
+      address register only sets the corresponding Z clip bits.
+    src: [FBCMAN:ch2(summary), CG6FBC_H:423]
+    confidence: inferred
+    fields:
+    - {name: X0, bits: "1:0", enum: {0: IN, 1: LT, 2: GT, 3: BACK}}
+    - {name: X1, bits: "3:2", enum: {0: IN, 1: LT, 2: GT, 3: BACK}}
+    - {name: X2, bits: "5:4", enum: {0: IN, 1: LT, 2: GT, 3: BACK}}
+    - {name: X3, bits: "7:6", enum: {0: IN, 1: LT, 2: GT, 3: BACK}}
+    - {name: Y0, bits: "9:8", enum: {0: IN, 1: LT, 2: GT, 3: BACK}}
+    - {name: Y1, bits: "11:10", enum: {0: IN, 1: LT, 2: GT, 3: BACK}}
+    - {name: Y2, bits: "13:12", enum: {0: IN, 1: LT, 2: GT, 3: BACK}}
+    - {name: Y3, bits: "15:14", enum: {0: IN, 1: LT, 2: GT, 3: BACK}}
+    - {name: Z0, bits: "17:16", enum: {0: IN, 1: LT, 2: GT, 3: BACK}}
+    - {name: Z1, bits: "19:18", enum: {0: IN, 1: LT, 2: GT, 3: BACK}}
+    - {name: Z2, bits: "21:20", enum: {0: IN, 1: LT, 2: GT, 3: BACK}}
+    - {name: Z3, bits: "23:22", enum: {0: IN, 1: LT, 2: GT, 3: BACK}}
+
+  - name: STATUS
+    offset: 0x010
+    access: special
+    ctx: true
+    description: >
+      Combined DRAW/BLIT/accumulated status. Reading has NO side effect
+      (unlike DRAWSTATUS/BLITSTATUS). Writing affects only the accumulated
+      flags: with ACC_CLEAR=1, each accumulated flag whose bit is 1 is
+      cleared; with ACC_CLEAR=0 the written value is loaded into the
+      accumulated flags (context restore) - so the "STATUS = 0" that Sun
+      software writes before each primitive zeroes ACC_OVERFLOW/ACC_PICK.
+      Updated on every write of an address or clip register.
+    src: [FBCMAN:ch8, CG6FBC_H:436]
+    fields: &fbc_status_fields
+    - {name: ACC_CLEAR, bits: "31", access: wo, description: "STATUS write only: 1 = clear the selected accumulated flags. Reads 0."}
+    - {name: TEC_EXCEPTION, bits: "30", access: ro}
+    - {name: FULL, bits: "29", access: ro, description: "FBC internal address-register queue full; do not issue more vertices/commands."}
+    - {name: BUSY, bits: "28", access: ro, description: "FBC is rendering. Must be 0 before writing attribute registers or touching the frame buffer directly."}
+    - {name: UNSUPPORTED_ATTR, bits: "25", access: ro}
+    - {name: HRMONO, bits: "24", access: ro}
+    - {name: ACC_OVERFLOW, bits: "21", description: "Accumulated: coordinate overflow occurred."}
+    - {name: ACC_PICK, bits: "20", description: "Accumulated: part of an object fell inside the pick (clip) window."}
+    - {name: TEC_HIDDEN, bits: "18", access: ro}
+    - {name: TEC_INTERSECT, bits: "17", access: ro}
+    - {name: TEC_VISIBLE, bits: "16", access: ro}
+    - {name: BLIT_HARDWARE, bits: "15", access: ro}
+    - {name: BLIT_SOFTWARE, bits: "14", access: ro}
+    - {name: BLIT_SRC_HID, bits: "13", access: ro}
+    - {name: BLIT_SRC_INT, bits: "12", access: ro}
+    - {name: BLIT_SRC_VIS, bits: "11", access: ro}
+    - {name: BLIT_DST_HID, bits: "10", access: ro}
+    - {name: BLIT_DST_INT, bits: "9", access: ro}
+    - {name: BLIT_DST_VIS, bits: "8", access: ro}
+    - {name: DRAW_HARDWARE, bits: "4", access: ro}
+    - {name: DRAW_SOFTWARE, bits: "3", access: ro}
+    - {name: DRAW_HIDDEN, bits: "2", access: ro}
+    - {name: DRAW_INTERSECT, bits: "1", access: ro}
+    - {name: DRAW_VISIBLE, bits: "0", access: ro}
+
+  - name: DRAWSTATUS
+    offset: 0x014
+    access: ro
+    description: >
+      COMMAND register: READING it starts the DRAW of the object described by
+      the address registers if DRAW_EXCEPTION (bit 31) reads 0. If bit 31 is
+      1, nothing is drawn. Same layout as STATUS except bit 31.
+    src: [FBCMAN:ch5.1, CG6FBC_H:440]
+    side_effect_on_read: start DRAW unless exception
+    fields:
+    - {name: DRAW_EXCEPTION, bits: "31", access: ro,
+       description: "= DRAW_SOFTWARE | FULL | TEC_EXCEPTION | UNSUPPORTED_ATTR | ACC_OVERFLOW | TEC_INTERSECT"}
+    - {ref: STATUS, bits: "30:0"}
+
+  - name: BLITSTATUS
+    offset: 0x018
+    access: ro
+    description: >
+      COMMAND register: READING it starts the BLIT described by X0..Y3 if
+      BLIT_EXCEPTION (bit 31) reads 0. Same layout as STATUS except bit 31.
+    src: [FBCMAN:ch6.1, CG6FBC_H:441]
+    side_effect_on_read: start BLIT unless exception
+    fields:
+    - {name: BLIT_EXCEPTION, bits: "31", access: ro,
+       description: "= BLIT_SOFTWARE | FULL | UNSUPPORTED_ATTR | ACC_OVERFLOW | HRMONO"}
+    - {ref: STATUS, bits: "30:0"}
+
+  - name: FONT
+    offset: 0x01c
+    access: special
+    description: >
+      Data port for CPU->frame buffer (and, in COLOR8, frame buffer->CPU)
+      transfers of one row segment X0..X1 at Y0. Each write renders the
+      segment then adds AUTOINCX/AUTOINCY to X0,X1/Y0. COLOR1/HRMONO: 32
+      1-bit source bits, MSB = leftmost (SPARC/68020 byte order; 80386 mode
+      reverses), X1-X0 <= 31. COLOR8: 4 pixels of 8 bits, MSB byte =
+      leftmost, X1-X0 <= 3; readable in COLOR8 only. Not context state.
+    src: [FBCMAN:ch7]
+
+  - name: X
+    offset: 0x080
+    array: {count: 4, stride: 0x10}
+    access: rw
+    ctx: true
+    description: "Vertex X address registers X0..X3 (signed integer). Meaning depends on command (DRAW vertices / BLIT src,dst corners / FONT span)."
+    src: [FBCMAN:ch3.1, CG6FBC_H:181]
+  - name: Y
+    offset: 0x084
+    array: {count: 4, stride: 0x10}
+    access: rw
+    ctx: true
+    description: "Vertex Y address registers Y0..Y3 (signed integer)."
+    src: [FBCMAN:ch3.1, CG6FBC_H:182]
+  - name: Z
+    offset: 0x088
+    array: {count: 4, stride: 0x10}
+    access: wo
+    description: "Z0..Z3: no Z value stored; writing sets the vertex's Z clip-check bits (TEC autoload)."
+    src: [FBCMAN:ch3.1, CG6FBC_H:180]
+  - name: COLOR
+    offset: 0x08c
+    array: {count: 4, stride: 0x10}
+    access: unknown
+    description: "COLOR0..COLOR3 per-vertex colour registers. Present in all Sun headers but undocumented in the 1988 manual; not used by any Sun software examined."
+    src: [CG6FBC_H:184]
+    confidence: unknown
+
+  - {name: RASTEROFFX, offset: 0x0c0, access: rw, ctx: true,
+     description: "Added to every ABSOLUTE indexed X coordinate (window origin).", src: [FBCMAN:ch3, CG6FBC_H:203]}
+  - {name: RASTEROFFY, offset: 0x0c4, access: rw, ctx: true,
+     description: "Added to every ABSOLUTE indexed Y coordinate.", src: [FBCMAN:ch3, CG6FBC_H:204]}
+  - {name: AUTOINCX, offset: 0x0d0, access: rw, ctx: true,
+     description: "Added to X0 and X1 after each FONT access.", src: [FBCMAN:ch3,ch7, CG6FBC_H:212]}
+  - {name: AUTOINCY, offset: 0x0d4, access: rw, ctx: true,
+     description: "Added to Y0 after each FONT access.", src: [FBCMAN:ch3,ch7, CG6FBC_H:213]}
+  - {name: CLIPMINX, offset: 0x0e0, access: rw, ctx: true, description: "Clip window upper-left X (inclusive).", src: [FBCMAN:ch2, CG6FBC_H:223]}
+  - {name: CLIPMINY, offset: 0x0e4, access: rw, ctx: true, description: "Clip window upper-left Y (inclusive).", src: [FBCMAN:ch2, CG6FBC_H:224]}
+  - {name: CLIPMAXX, offset: 0x0f0, access: rw, ctx: true, description: "Clip window lower-right X (inclusive).", src: [FBCMAN:ch2, CG6FBC_H:231]}
+  - {name: CLIPMAXY, offset: 0x0f4, access: rw, ctx: true, description: "Clip window lower-right Y (inclusive).", src: [FBCMAN:ch2, CG6FBC_H:232]}
+
+  - name: FCOLOR
+    offset: 0x100
+    access: rw
+    ctx: true
+    description: "Foreground colour, bit p = plane p (bits 7:0). HRMONO uses bit 0 only. FBC must be idle before writing any attribute register."
+    src: [FBCMAN:ch9.1]
+    fields: [{name: COLOR, bits: "7:0"}]
+  - name: BCOLOR
+    offset: 0x104
+    access: rw
+    ctx: true
+    description: "Background colour (bits 7:0)."
+    src: [FBCMAN:ch9.1]
+    fields: [{name: COLOR, bits: "7:0"}]
+
+  - name: RASTEROP
+    offset: 0x108
+    access: rw
+    ctx: true
+    description: >
+      Raster operation. For each plane p, the 4-bit ROP applied is selected
+      by (FCOLOR[p], BCOLOR[p]); the 4-bit ROP is a truth table indexed by
+      (source<<1 | dest): result = (rop >> (2*s + d)) & 1, i.e. SRC=0b1100,
+      DST=0b1010 (rop 0xC = copy source, 0x6 = xor, 0xA = nop). In COLOR1
+      or pattern DRAW, "source" is the 1-bit expanded source/pattern bit.
+      2-bit override fields: 0 = leave unchanged.
+    src: [FBCMAN:ch9.2, CG6FBC_H:107]
+    fields:
+    - {name: PLANE, bits: "31:30", enum: {0: IGNORE, 1: ZEROES, 2: ONES, 3: MASK},
+       description: "Plane-mask source: force zeroes/ones or use PLANEMASK register."}
+    - {name: PIXEL, bits: "29:28", enum: {0: IGNORE, 1: ZEROES, 2: ONES, 3: MASK},
+       description: "Pixel-mask source: force zeroes/ones or use PIXELMASK register."}
+    - {name: PATT, bits: "27:26", enum: {0: IGNORE, 1: ZEROES, 2: ONES, 3: MASK},
+       description: "Pattern source for DRAW: force all-0/all-1 or use PATTERN registers."}
+    - {name: POLYG, bits: "25:24", enum: {0: IGNORE, 1: OVERLAP, 2: NONOVERLAP, 3: ILLEGAL},
+       description: "Polygon rasterisation rule (see spec §Drawing)."}
+    - {name: ATTR, bits: "23:22", enum: {0: IGNORE, 1: UNSUPP, 2: SUPP, 3: ILLEGAL},
+       description: "Software-declared attribute support; UNSUPP sets UNSUPPORTED_ATTR status, forcing exceptions."}
+    - {name: RAST, bits: "17", enum: {0: BOOLEAN, 1: LINEAR}}
+    - {name: PLOT, bits: "16", enum: {0: PLOT, 1: UNPLOT}, description: "LINEAR mode only."}
+    - {name: ROP11, bits: "15:12", description: "ROP when FCOLOR[p]=1, BCOLOR[p]=1"}
+    - {name: ROP10, bits: "11:8", description: "ROP when FCOLOR[p]=1, BCOLOR[p]=0"}
+    - {name: ROP01, bits: "7:4", description: "ROP when FCOLOR[p]=0, BCOLOR[p]=1"}
+    - {name: ROP00, bits: "3:0", description: "ROP when FCOLOR[p]=0, BCOLOR[p]=0"}
+
+  - name: PLANEMASK
+    offset: 0x10c
+    access: rw
+    ctx: true
+    description: "Plane write enables (1 = writable), bits 7:0. Implemented in the VRAMs (write-mask)."
+    src: [FBCMAN:ch9.3]
+    fields: [{name: MASK, bits: "7:0"}]
+  - name: PIXELMASK
+    offset: 0x110
+    access: rw
+    ctx: true
+    description: "Per-pixel write enables, repeating every 32 pixels; SPARC/68020 mode: bit 31 = x%32==0 (leftmost). 80386 mode: bit 0 = leftmost."
+    src: [FBCMAN:ch9.4]
+  - name: PATTALIGN
+    offset: 0x11c
+    access: rw
+    ctx: true
+    description: "Screen alignment of the 16x16 pattern. Manual: pattern index = (coord - ALIGN) mod 16; Sun pixrect (cg6_replrop.c:175) says hardware ADDS and programs 16-offset (value 16 must be masked to 4 bits)."
+    confidence: conflicting
+    src: [FBCMAN:ch9.5, LEGO_FBC_H:pattalign, PIXRECT_REPLROP]
+    fields:
+    - {name: ALIGNX, bits: "19:16"}
+    - {name: ALIGNY, bits: "3:0"}
+  - name: PATTERN
+    offset: 0x120
+    array: {count: 8, stride: 4}
+    access: rw
+    ctx: true
+    description: >
+      16x16 1-bit pattern. PATTERNn bits 31:16 = row 2n, bits 15:0 = row
+      2n+1 (rows relative to ALIGNY), MSB of each halfword = leftmost pixel
+      (x-ALIGNX)%16==0 (SPARC/68020 mode). In HRMONO the pattern is in
+      subpixels (repeats every 4 pixels).
+    src: [FBCMAN:ch9.5]
+
+  # Indexed address registers. Writing *ABSX/*RELX etc. loads the vertex
+  # register(s) selected by INDEX (see spec table "indexed registers").
+  - {name: IPOINTABSX, offset: 0x800, access: wo, src: [FBCMAN:t3-1, CG6FBC_H:281]}
+  - {name: IPOINTABSY, offset: 0x804, access: wo}
+  - {name: IPOINTABSZ, offset: 0x808, access: wo}
+  - {name: IPOINTRELX, offset: 0x810, access: wo}
+  - {name: IPOINTRELY, offset: 0x814, access: wo}
+  - {name: IPOINTRELZ, offset: 0x818, access: wo}
+  - {name: IPOINTCOLR, offset: 0x830, access: unknown, confidence: unknown}
+  - {name: IPOINTCOLG, offset: 0x834, access: unknown, confidence: unknown}
+  - {name: IPOINTCOLB, offset: 0x838, access: unknown, confidence: unknown}
+  - {name: IPOINTCOLA, offset: 0x83c, access: unknown, confidence: unknown}
+  - {name: ILINEABSX, offset: 0x840, access: wo}
+  - {name: ILINEABSY, offset: 0x844, access: wo}
+  - {name: ILINEABSZ, offset: 0x848, access: wo}
+  - {name: ILINERELX, offset: 0x850, access: wo}
+  - {name: ILINERELY, offset: 0x854, access: wo}
+  - {name: ILINERELZ, offset: 0x858, access: wo}
+  - {name: ILINECOLR, offset: 0x870, access: unknown, confidence: unknown}
+  - {name: ILINECOLG, offset: 0x874, access: unknown, confidence: unknown}
+  - {name: ILINECOLB, offset: 0x878, access: unknown, confidence: unknown}
+  - {name: ILINECOLA, offset: 0x87c, access: unknown, confidence: unknown}
+  - {name: ITRIABSX, offset: 0x880, access: wo}
+  - {name: ITRIABSY, offset: 0x884, access: wo}
+  - {name: ITRIABSZ, offset: 0x888, access: wo}
+  - {name: ITRIRELX, offset: 0x890, access: wo}
+  - {name: ITRIRELY, offset: 0x894, access: wo}
+  - {name: ITRIRELZ, offset: 0x898, access: wo}
+  - {name: ITRICOLR, offset: 0x8b0, access: unknown, confidence: unknown}
+  - {name: ITRICOLG, offset: 0x8b4, access: unknown, confidence: unknown}
+  - {name: ITRICOLB, offset: 0x8b8, access: unknown, confidence: unknown}
+  - {name: ITRICOLA, offset: 0x8bc, access: unknown, confidence: unknown}
+  - {name: IQUADABSX, offset: 0x8c0, access: wo}
+  - {name: IQUADABSY, offset: 0x8c4, access: wo}
+  - {name: IQUADABSZ, offset: 0x8c8, access: wo}
+  - {name: IQUADRELX, offset: 0x8d0, access: wo}
+  - {name: IQUADRELY, offset: 0x8d4, access: wo}
+  - {name: IQUADRELZ, offset: 0x8d8, access: wo}
+  - {name: IQUADCOLR, offset: 0x8f0, access: unknown, confidence: unknown}
+  - {name: IQUADCOLG, offset: 0x8f4, access: unknown, confidence: unknown}
+  - {name: IQUADCOLB, offset: 0x8f8, access: unknown, confidence: unknown}
+  - {name: IQUADCOLA, offset: 0x8fc, access: unknown, confidence: unknown}
+  - {name: IRECTABSX, offset: 0x900, access: wo}
+  - {name: IRECTABSY, offset: 0x904, access: wo}
+  - {name: IRECTABSZ, offset: 0x908, access: wo}
+  - {name: IRECTRELX, offset: 0x910, access: wo}
+  - {name: IRECTRELY, offset: 0x914, access: wo}
+  - {name: IRECTRELZ, offset: 0x918, access: wo}
+  - {name: IRECTCOLR, offset: 0x930, access: unknown, confidence: unknown}
+  - {name: IRECTCOLG, offset: 0x934, access: unknown, confidence: unknown}
+  - {name: IRECTCOLB, offset: 0x938, access: unknown, confidence: unknown}
+  - {name: IRECTCOLA, offset: 0x93c, access: unknown, confidence: unknown}
+
+  indexed_semantics:
+    # For each object class: which vertex registers a write to the X (or Y/Z)
+    # port loads, as a function of INDEX i (vertex numbers mod 4), and
+    # whether the write increments INDEX. ABS: value + RASTEROFF{X,Y}.
+    # REL: value + previous vertex (X[i-1] / Y[i-1]). Write Y before X.
+    # Z ports load the Z clip bits of the same vertices as the Y port
+    # (manual table prints "Y" in the Z rows; assumed typo).
+    POINT: {X: {targets: [0, 1, 2, 3], increments: true}, Y: {targets: [0, 1, 2, 3], increments: false}}
+    LINE: " {X: {targets: [0, 1, 2],    increments: true}, Y: {targets: [0, 1, 2],    increments: false}}"
+    TRI: "  {X: {targets: [0, 1],       increments: true}, Y: {targets: [0, 1],       increments: false}}"
+    QUAD: " {X: {targets: [0],          increments: true}, Y: {targets: [0],          increments: false}}"
+    RECT: " {X: {targets: [0, 1],       increments: true}, Y: {targets: [0, 1],       increments: true}}"
+    note: "targets are offsets added to INDEX (mod 4): writing IPOINTABSX with INDEX=1 loads X1,X2,X3,X0 then INDEX=2."
+
+# ---------------------------------------------------------------------------
+- name: FHC
+  description: FBC Hardware Configuration (system page, protected; boot PROM programs it).
+  page_size: 0x1000
+  registers:
+  - name: CONFIG
+    offset: 0x000
+    access: rw
+    description: >
+      Hardware configuration. Writable only through the FHC page; readable
+      from both FHC and FBC+0.
+    src: [FBCMAN:ch11, CG6FBC_H:466, LEGO_FHC_H]
+    fields:
+    - {name: FBID, bits: "31:24", access: ro, description: "Frame buffer ID from ID pins; 0x60 = CG6."}
+    - {name: REV, bits: "23:20", access: ro, description: "FBC chip revision (see fbc_revisions)."}
+    - {name: FROP_DISABLE, bits: "19", description: "1 = disable fast ROPs."}
+    - {name: ROW_DISABLE, bits: "18", description: "1 = disable row cache."}
+    - {name: SRC_DISABLE, bits: "17", description: "1 = disable source cache (absent in 1988 lego header)."}
+    - {name: DST_DISABLE, bits: "16", description: "1 = disable destination cache."}
+    - {name: RESET, bits: "15", description: "1 = reset all state machines except CPU interface."}
+    - {name: LITTLE_ENDIAN, bits: "13", description: "Bit/byte reversal: 0 = 68020/SPARC, 1 = 80386."}
+    - {name: RES, bits: "12:11", enum: {0: W1024, 1: W1152, 2: W1280, 3: W1600}, description: "Screen width (scanline pitch) in pixels."}
+    - {name: CPU, bits: "10:9", enum: {0: SPARC, 1: M68020, 2: I386, 3: I386_ALT}, description: "Host bus/byte-lane decoding for FONT (COLOR8) and dumb-frame-buffer emulation."}
+    - {name: TEST, bits: "8", description: "1 = load TESTX/TESTY from this write."}
+    - {name: TEST_HI, bits: "7:4", description: "TESTY per 1988 manual & lego header; TESTX per Solaris cg6fbc.h (FHC_CONFIG_TESTX_SHIFT 4).", confidence: conflicting}
+    - {name: TEST_LO, bits: "3:0", description: "TESTX per 1988 manual & lego header; TESTY per Solaris cg6fbc.h.", confidence: conflicting}
+
+# ---------------------------------------------------------------------------
+- name: TEC
+  description: >
+    Transform Engine (user page, FBC page + 0x1000). 64 x 36-bit data
+    registers, multiplier and adder; transforms points written to its
+    indexed registers and (optionally) autoloads integer results into the
+    FBC indexed registers. Internal arithmetic is not IEEE-exact.
+  page_size: 0x1000
+  registers:
+  - name: MV_MATRIX
+    offset: 0x000
+    access: rw
+    ctx: true
+    src: [TECMAN:ch3.2, CG6TEC_H:323]
+    fields:
+    - {name: DIV, bits: "15", description: "Enable perspective divide."}
+    - {name: AUTOLOAD, bits: "14", description: "Load results into the FBC indexed registers."}
+    - {name: H, bits: "13", description: "Point size: homogeneous (W present). Tracked automatically; cleared by an X write."}
+    - {name: Z, bits: "12", description: "Point size: 3D (Z present). Tracked automatically."}
+    - {name: I, bits: "10", enum: {0: ROWS3, 1: ROWS4}}
+    - {name: J, bits: "9:8", enum: {0: COLS1, 1: COLS2, 2: COLS3, 3: COLS4}}
+    - {name: INDEX, bits: "5:0", description: "DATA register holding the first MV element (column-major)."}
+  - name: CLIPCHECK
+    offset: 0x004
+    access: rw
+    ctx: true
+    src: [TECMAN:ch3.3, CG6TEC_H:385]
+    fields:
+    - {name: EXCEPTION, bits: "31", description: "Accumulated TEC arithmetic exception (overflow, div by zero, conversion)."}
+    - {name: HIDDEN, bits: "30", access: ro}
+    - {name: INTERSECT, bits: "29", access: ro}
+    - {name: VISIBLE, bits: "28", access: ro}
+    - {name: ENABLE, bits: "24", description: "Global clip-check enable."}
+    - {name: ACC_Z_BACKSIDE, bits: "23"}
+    - {name: ACC_Z_LT_FRONT, bits: "22"}
+    - {name: ACC_Z_INSIDE, bits: "21"}
+    - {name: ACC_Z_GT_BACK, bits: "20"}
+    - {name: Z_LT_FRONT, bits: "19"}
+    - {name: Z_GT_BACK, bits: "18"}
+    - {name: CLIP_FRONT, bits: "17"}
+    - {name: CLIP_BACK, bits: "16"}
+    - {name: ACC_Y_BACKSIDE, bits: "15"}
+    - {name: ACC_Y_LT_BOTTOM, bits: "14"}
+    - {name: ACC_Y_INSIDE, bits: "13"}
+    - {name: ACC_Y_GT_TOP, bits: "12"}
+    - {name: Y_LT_BOTTOM, bits: "11"}
+    - {name: Y_GT_TOP, bits: "10"}
+    - {name: CLIP_BOTTOM, bits: "9"}
+    - {name: CLIP_TOP, bits: "8"}
+    - {name: ACC_X_BACKSIDE, bits: "7"}
+    - {name: ACC_X_LT_LEFT, bits: "6"}
+    - {name: ACC_X_INSIDE, bits: "5"}
+    - {name: ACC_X_GT_RIGHT, bits: "4"}
+    - {name: X_LT_LEFT, bits: "3"}
+    - {name: X_GT_RIGHT, bits: "2"}
+    - {name: CLIP_LEFT, bits: "1"}
+    - {name: CLIP_RIGHT, bits: "0"}
+  - name: VDC_MATRIX
+    offset: 0x008
+    access: rw
+    ctx: true
+    src: [TECMAN:ch3.5, CG6TEC_H:441]
+    fields:
+    - {name: TYPE, bits: "15:13", enum: {0: INT, 1: FIXED16_16, 2: FLOAT, 4: INTERNAL0, 5: INTERNAL1},
+       description: "Data-register access format for DATAnn reads/writes. INTERNAL0/1 expose the 36-bit internal format for context switching."}
+    - {name: MUL, bits: "12", description: "VDC_EN: enable the VDC multiply (implied when DIV is set)."}
+    - {name: K, bits: "8", enum: {0: VDC2D, 1: VDC3D}}
+    - {name: INDEX, bits: "5:0"}
+  - name: COMMAND
+    offset: 0x010
+    array: {count: 4, stride: 4}
+    access: rw
+    description: >
+      COMMAND1..4: writing computes C[1xn] = A[1xm] * I[mxm] * B[mxn] with
+      the register stride of A and C equal to 1,2,3,4 respectively. Reads
+      return the last command written.
+    src: [TECMAN:ch5, CG6TEC_H:475]
+    fields:
+    - {name: M, bits: "31:30", description: "m-1"}
+    - {name: N, bits: "29:28", description: "n-1"}
+    - {name: I11_NEG, bits: "27"}
+    - {name: I22_NEG, bits: "26"}
+    - {name: I33_NEG, bits: "25"}
+    - {name: I44_NEG, bits: "24"}
+    - {name: A_INDEX, bits: "21:16"}
+    - {name: B_INDEX, bits: "13:8"}
+    - {name: C_INDEX, bits: "5:0"}
+  - name: DATA
+    offset: 0x100
+    array: {count: 64, stride: 4}
+    access: rw
+    ctx: true
+    description: "DATA00..DATA63, 36-bit internal; accessed in the format selected by VDC_MATRIX.TYPE. DATA00-03 = input xyzw, DATA04-07 = MV output, DATA08-10 = VDC output (Sun convention)."
+    src: [TECMAN:ch3.1, CG6TEC_H:23]
+  # Indexed address ports: [I]nteger 0x800, fixed-[B]inary 0xA00,
+  # [F]loat 0xC00; objects POINT +0x00, LINE +0x40, TRI +0x80, QUAD +0xC0,
+  # RECT +0x100; ABS +0x0 / REL +0x10; X,Y,Z,W at +0,4,8,C. Write-only.
+  indexed_ports:
+    types: {I: 0x800, B: 0xa00, F: 0xc00}
+    objects: {POINT: 0x000, LINE: 0x040, TRI: 0x080, QUAD: 0x0c0, RECT: 0x100}
+    modes: {ABS: 0x00, REL: 0x10}
+    coords: {X: 0x0, Y: 0x4, Z: 0x8, W: 0xc}
+    access: wo
+    src: [TECMAN:ch4, CG6TEC_H:105]
+
+# ---------------------------------------------------------------------------
+- name: THC
+  description: >
+    TEC Hardware Configuration (system page, FHC page + 0x1000): video
+    timing, misc/interrupt control and the 32x32x2 hardware cursor.
+  page_size: 0x1000
+  registers:
+  - name: HCHS
+    offset: 0x800
+    access: rw
+    src: [TECMAN:ch7.1, CG6THC_H:148]
+    fields:
+    - {name: HSS, bits: "22:16", description: "Horizontal sync start, units of 16 pixels (32 in 1600 mode)."}
+    - {name: HSE, bits: "6:0", description: "Horizontal sync end."}
+  - name: HCHSDVS
+    offset: 0x804
+    access: rw
+    description: "Horizontal sync end during vertical sync (serration). Header name L_THC_HCHSDVB."
+    src: [TECMAN:ch7.1, CG6THC_H:155]
+    fields:
+    - {name: HFSEDVS, bits: "29:24", description: "Half horizontal sync end DVS (manual only)."}
+    - {name: HSEDVS, bits: "22:16"}
+    - {name: CVLINE, bits: "10:0", access: ro, description: "Current vertical line (read)."}
+  - name: HCHD
+    offset: 0x808
+    access: rw
+    fields:
+    - {name: HDS, bits: "22:16", description: "Horizontal display start."}
+    - {name: HDE, bits: "6:0", description: "Horizontal display end."}
+  - name: HCVS
+    offset: 0x80c
+    access: rw
+    fields:
+    - {name: VSS, bits: "26:16", description: "Vertical sync start (lines)."}
+    - {name: VSE, bits: "10:0", description: "Vertical sync end (lines)."}
+  - name: HCVD
+    offset: 0x810
+    access: rw
+    fields:
+    - {name: VDS, bits: "26:16", description: "Vertical display start."}
+    - {name: VDE, bits: "10:0", description: "Vertical display end."}
+  - name: HCREFRESH
+    offset: 0x814
+    access: rw
+    fields:
+    - {name: REFRESH, bits: "10:0", description: "DRAM/VRAM refresh period in CLKs, minus 1."}
+  - name: HCMISC
+    offset: 0x818
+    access: rw
+    src: [TECMAN:ch7.2, CG6THC_H:32]
+    fields:
+    - {name: REV, bits: "19:16", access: ro}
+    - {name: RESET, bits: "12", access: wo}
+    - {name: VIDEO, bits: "10", description: "1 = display enabled, 0 = blanked. Cleared on reset."}
+    - {name: SYNC_N, bits: "9", access: ro}
+    - {name: VSYNC_N, bits: "8", access: ro}
+    - {name: SYNCEN, bits: "7", description: "Enable composite sync output. Cleared on reset."}
+    - {name: CURSOR_RES, bits: "6", enum: {0: MUX4_1152, 1: MUX8_1600}}
+    - {name: INTEN, bits: "5", description: "Enable vertical-blank interrupt."}
+    - {name: INT, bits: "4", access: w1c, description: "Vertical-blank interrupt occurred; write 1 to clear. Any read-modify-write of HCMISC while pending acknowledges it."}
+    - {name: CYCLES, bits: "3:0", description: "Video load cycles before VRAM transfer cycle."}
+  - name: CURSOR_XY
+    offset: 0x8fc
+    access: rw
+    description: >
+      Cursor position of the upper-left corner, screen coordinates, signed
+      16-bit each: value = ((x - hotx) << 16) | ((y - hoty) & 0xffff).
+      Sampled at start of vertical blank. 0xffe0ffe0 moves it off-screen.
+    src: [TECMAN:ch6.2, CG6THC_H:65]
+    fields:
+    - {name: X, bits: "31:16"}
+    - {name: Y, bits: "15:0"}
+  - name: CURSORA
+    offset: 0x900
+    array: {count: 32, stride: 4}
+    access: rw
+    description: "Cursor plane A, row n; bit 31 = leftmost pixel. Drives Bt458 input OL0 per all software (manual Fig 6-1, read with the Bt458 truth table, implies OL1: conflict). Sun loads the cursor mask here."
+  - name: CURSORB
+    offset: 0x980
+    array: {count: 32, stride: 4}
+    access: rw
+    description: "Cursor plane B, row n; bit 31 = leftmost pixel. Drives OL1 per software. Sun loads mask AND image here. Overlay index = B<<1 | A; 0 = transparent."
+
+# ---------------------------------------------------------------------------
+- name: DAC
+  description: >
+    Brooktree Bt458 RAMDAC (256x24 palette, 4x24 overlay palette, three 8-bit
+    DACs). The chip has an 8-bit bus; each of its four ports occupies one
+    32-bit word, with chip pins C0 = address bit 2 and C1 = address bit 3.
+    Chip data D7:0 is on bus bits 31:24; ignore bits 23:0 on writes (Sun
+    drivers leave other palette bytes there). The 1988 lego header recommends
+    replicating the byte in the high and low bytes for early boards.
+  page_size: 0x2000
+  registers:
+  - name: ADDR
+    offset: 0x0
+    access: rw
+    description: "Address register (C1,C0 = 00). Palette entry, overlay entry or control-register index. Any read or write of this port also resets the internal R/G/B modulo-3 counter to red."
+    src: [BT458:p1-6, BT458:p1-7]
+    fields:
+    - {name: INDEX, bits: "31:24", description: "ADDR7:0"}
+  - name: PALETTE
+    offset: 0x4
+    access: rw
+    description: "Colour palette RAM (C1,C0 = 01). Three accesses R, G, B per entry. A write is committed as 24 bits on the blue cycle; ADDR then increments, wrapping 0xFF to 0x00. Reads sequence the same way."
+    src: [BT458:p1-6, BT458:p1-7]
+    fields:
+    - {name: DATA, bits: "31:24", description: "Colour component"}
+  - name: CONTROL
+    offset: 0x8
+    access: rw
+    description: "Control register selected by ADDR 4-7 (C1,C0 = 10), see `indirect`. ADDR does not increment, so read-modify-write works."
+    src: [BT458:p1-6, BT458:p1-8]
+    fields:
+    - {name: DATA, bits: "31:24", description: "Control register value"}
+  - name: OVERLAY
+    offset: 0xc
+    access: rw
+    description: "Overlay palette (C1,C0 = 11), ADDR 0-3, same R,G,B sequence as PALETTE; ADDR goes to 4 after entry 3. Sun drivers: entry 1 = cursor background, entry 3 = cursor foreground."
+    src: [BT458:p1-6, BT458:p1-7, DRIVER_NOTES]
+    fields:
+    - {name: DATA, bits: "31:24", description: "Colour component"}
+  # Registers behind CONTROL. `bits` here are chip data bits D7:0; on the bus
+  # they are 24 positions higher. None is initialised at power-up.
+  indirect:
+    select: ADDR
+    port: CONTROL
+    data_shift: 24
+    registers:
+    - name: READMASK
+      index: 4
+      access: rw
+      init: 0xff
+      description: "ANDed with the pixel value P7:0 before palette lookup (bit n = plane n). Does not affect the overlay inputs."
+      src: [BT458:p2-3]
+    - name: BLINKMASK
+      index: 5
+      access: rw
+      init: 0x00
+      description: "1 = plane n blinks at the COMMAND rate; that plane's READMASK bit must also be 1."
+      src: [BT458:p2-3]
+    - name: COMMAND
+      index: 6
+      access: rw
+      init: 0x73
+      description: "Command register. Values in use: 0x73 (cg6_init, Linux, NetBSD), 0x43 (SunOS P4 attach), 0x40 (FCode sample; also the datasheet's no-overlay example). Drivers OR in 0x03 for the cursor."
+      src: [BT458:p2-1, BT458:p2-2, BT458:p4-6]
+      fields:
+      - {name: MUX, bits: "7", enum: {0: MUX_4_1, 1: MUX_5_1}, description: "Pixels loaded per LD* edge. The GX uses 4:1."}
+      - {name: RAM_ENABLE, bits: "6", enum: {0: OVERLAY0, 1: PALETTE}, description: "Colour source when OL1:0 = 00. Must be 1 for a transparent cursor background."}
+      - {name: BLINK_RATE, bits: "5:4", enum: {0: ON16_OFF48, 1: ON16_OFF16, 2: ON32_OFF32, 3: ON64_OFF64}, description: "On/off times in vertical retraces."}
+      - {name: OL1_BLINK, bits: "3", description: "Blink overlay plane 1 (needs OL1_ENABLE)."}
+      - {name: OL0_BLINK, bits: "2", description: "Blink overlay plane 0 (needs OL0_ENABLE)."}
+      - {name: OL1_ENABLE, bits: "1", description: "0 forces OL1 to 0."}
+      - {name: OL0_ENABLE, bits: "0", description: "0 forces OL0 to 0."}
+    - name: TEST
+      index: 7
+      access: rw
+      init: 0x00
+      description: "Diagnostic read-back of the DAC inputs. Set exactly one colour enable; needs stable pixel data during the read."
+      src: [BT458:p2-3, BT458:p2-4]
+      fields:
+      - {name: COLOR_DATA, bits: "7:4", access: ro, description: "Selected nibble of the selected colour; ignored on write."}
+      - {name: NIBBLE, bits: "3", enum: {0: HIGH, 1: LOW}}
+      - {name: BLUE, bits: "2"}
+      - {name: GREEN, bits: "1"}
+      - {name: RED, bits: "0"}
+  # Displayed colour source as a function of COMMAND.RAM_ENABLE and OL1:0.
+  color_select:
+  - {ram_enable: 1, ol: 0, source: "palette[P & READMASK]"}
+  - {ram_enable: 0, ol: 0, source: "overlay[0]"}
+  - {ol: 1, source: "overlay[1]"}
+  - {ol: 2, source: "overlay[2]"}
+  - {ol: 3, source: "overlay[3]"}
+  limits:
+    max_pixel_clock_mhz: 165
+    speed_grades_mhz: [80, 110, 125, 135, 165]
+    input_mux: ["4:1", "5:1"]
+    mpu_cycle_ns: {ce_low_min: 50, ce_high_min: 25, read_data_valid_max: 75}
+    pipeline_delay_clocks: "6-10 after power-up; 8 after a clock-stop reset"
+  src: [BT458, LEGO_DAC_H, CG6REG_H:cg6_cmap]
+
+sources:
+  BT458: "Inputs/doc/BT458.pdf — Conexant (Brooktree) Bt457/Bt458 data sheet L45801 Rev. N, 2 Sep 1999; locators are printed page numbers"
+  FBCMAN: "Inputs/doc/Sun_GX_FBC_Jan1988.pdf — C. Priem, FBC Reference Manual v3.0, 21 Jan 1988 (scan incomplete: IPOINT/ILINE summary page and ch.4 Window Registers missing)"
+  TECMAN: "Inputs/doc/Sun_GX_TEC_Jan1988.pdf — C. Priem, Transformation Engine and Cursor Reference Manual v3.0, 21 Jan 1988 (ch.1 and start of register summary missing)"
+  CG6FBC_H: "Inputs/OS/Solaris-2.5/uts/sun/sys/cg6fbc.h (identical register content in SunOS-4.1.4 libpixrect/cg6 and sundiag copies)"
+  CG6TEC_H: "Inputs/OS/Solaris-2.5/uts/sun/sys/cg6tec.h"
+  CG6THC_H: "Inputs/OS/Solaris-2.5/uts/sun/sys/cg6thc.h"
+  CG6REG_H: "Inputs/OS/SunOS-4.1.4/sys/sundev/cg6reg.h"
+  LEGO_FBC_H: "Inputs/OS/SunOS-4.1.4/diagnostics/sundiag/tests/cg6/lego-fbc-reg.h (1988)"
+  LEGO_FHC_H: "Inputs/OS/SunOS-4.1.4/diagnostics/sundiag/tests/cg6/lego-fhc-reg.h (1988)"
+  LEGO_DAC_H: "Inputs/OS/SunOS-4.1.4/diagnostics/sundiag/tests/cg6/lego-dac-reg.h (1988)"
+  PIXRECT_REPLROP: "Inputs/OS/SunOS-4.1.4/usr.lib/libpixrect/cg6/cg6_replrop.c:175-180"
+  DBUF_C: "Inputs/OS/SunOS-4.1.4/diagnostics/sundiag/tests/cg6/dbuf.c ('Quadro family Lego' double buffering)"
+  DRIVER_NOTES: "work/notes/drivers.md"
+  USERLAND_NOTES: "work/notes/userland.md"
+  OPENSOURCE_NOTES: "work/notes/opensource.md"
+
+# ---------------------------------------------------------------------------
+# Card-level address map (byte offsets from the card base: SBus slot base,
+# or the P4 base 0xFB000000 on sun4 / 0xFF000000 on sun3/60, 0x50000000 on 3/80).
+memory_map:
+  - {name: ROM,   offset: 0x000000, size: 0x10000, bus: sbus, description: "FCode PROM (32 KiB images seen on TurboGX/GX+)."}
+  - {name: ROM,   offset: 0x380000, size: 0x10000, bus: p4,   description: "Boot PROM on the P4 card."}
+  - {name: DAC,   offset: 0x200000, size: 0x2000,  description: "Bt458 (Bt467 on TurboGX+ per MAME); data in bits 31:24."}
+  - {name: DHC,   offset: 0x240000, size: 0x2000,  description: "'DAC hardware config'? Mapped by SBus drivers, contents unknown.", confidence: unknown}
+  - {name: ALT,   offset: 0x280000, size: 0x2000,  description: "'Alternate registers'; sun4m PMC uses ALT+8 (0x280008) as frame-buffer power-management register.", confidence: unknown}
+  - {name: FHC,   offset: 0x300000, size: 0x1000,  description: "FHC CONFIG; on P4 this word is also the P4 ID register (ID byte 0x6x)."}
+  - {name: THC,   offset: 0x301000, size: 0x1000,  description: "Registers at THC+0x800..0x9FC."}
+  - {name: FBC,   offset: 0x700000, size: 0x1000}
+  - {name: TEC,   offset: 0x701000, size: 0x1000}
+  - {name: VRAM,  offset: 0x800000, size: "vmsize MiB (1 on GX/TurboGX, 4 on GX+/TurboGX+); drivers map 1 or 8 MiB", description: "Linear 8 bpp, pitch = FHC.CONFIG.RES width; off-screen memory follows the visible area."}
+  - {name: OVERLAY, offset: 0x400000, description: "Defined 'FAKE' in cg6reg.h; unused.", confidence: unknown}
+  - {name: ENABLE,  offset: 0x600000, description: "Defined in cg6reg.h; unused.", confidence: unknown}
+
+mmap_abi:   # SunOS/Solaris /dev/cgsix mmap offsets (also used by NetBSD/OpenBSD/Linux for X compatibility)
+  FBC: 0x70000000
+  TEC: 0x70001000
+  CMAP: 0x70002000
+  FHC: 0x70004000
+  THC: 0x70005000
+  ROM: 0x70006000
+  COLOR: 0x70016000
+  DHC: 0x78000000
+  ALT: 0x78002000
+  UART: 0x78004000      # defined, never mapped
+  VRT_SOLARIS: 0x78006000  # vertical-retrace counter page (Solaris)
+  VRT_SUNOS_SBUS: 0x70116000
+
+fbc_revisions:   # FHC.CONFIG.REV, per SunOS/Solaris cg6_reset comments
+  0: {name: FBC0, note: "not available to customers; needs FROP_DISABLE, DST_DISABLE, test window 0"}
+  1: {name: FBC1, note: "needs DST_DISABLE"}
+  2: {name: FBC2}
+  3: {name: Toshiba, note: "never built"}
+  4: {name: Standard Cell, note: "not built"}
+  5: {name: "LSC rev 2", note: "'buggy': frame buffer must not be accessed while FBC busy (drivers context-switch the VRAM mapping)"}
+  6: {name: "LSC rev 3"}
+  11: {name: TurboGX, note: "Linux treats REV >= 11 as TurboGX; TME's 501-2325 model reports ID 0x63, REV 0xB", confidence: inferred}
+
+prom_properties: [width, height, linebytes, depth, vmsize, dblbuf, awidth, boardrev, montype, pixfreq, hfreq, vfreq, hfporch, vfporch, hbporch, vbporch, hsync, vsync, address, emulation, model, intr/interrupts, reg]
+
+# Variant-specific register usage (not part of the 1988 definition).
+variants:
+  QUADRO_DBUF:
+    description: "Double-buffer controls of 'Quadro family Lego' boards (sundiag dbuf.c only; low confidence)."
+    confidence: inferred
+    src: [DBUF_C]
+    fields:
+    - {reg: THC.HCMISC, bits: "21:20", value: 1, meaning: "DB1 mode enable"}
+    - {reg: FBC.MISC, bits: "23:22", value: 1, meaning: "double-buffered window"}
+    - {reg: FBC.MISC, bits: "11:10", meaning: "buffer 0 write: 01 enable, 10 disable"}
+    - {reg: FBC.MISC, bits: "9:8", meaning: "buffer 1 write: 01 enable, 10 disable"}
+    - {reg: FBC.MISC, bits: "13:12", meaning: "read buffer: 01 = 0, 10 = 1"}
+    - {reg: FBC.MISC, bits: "25", meaning: "request buffer flip at vblank"}
+    - {reg: FBC.MISC, bits: "24", meaning: "flip pending (poll until 0)"}
+    - {reg: FHC.CONFIG, bits: "9", meaning: "displayed buffer (overlaps CPU field LSB)"}
