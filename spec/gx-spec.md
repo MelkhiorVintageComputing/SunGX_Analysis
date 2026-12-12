@@ -1045,6 +1045,11 @@ The STP3010 also claims two vectors per command, an 8×16 font FIFO and
 off-screen rendering, without saying how software uses them. Nothing in the
 examined drivers depends on them.
 
+A single-chip GX does not need special VRAM: a SPARCstation IPX carries Toshiba
+TC528126AJ parts, and the data sheet of that family (TC528126B) has no DSF pin,
+block write or flash write. It does have write-per-bit. The TurboGX boards use
+parts that add block write (TC528128B, HM538123B). See `gx-chips.md`.
+
 **SBus behaviour** [L64845 ch. 4–7], for anyone building a compatible device:
 
 | Access | SBus clocks | Acknowledge |

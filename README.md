@@ -17,7 +17,7 @@ be accurate enough to program the board or to build a compatible device.
 | `tools/check_timing.py` | Checks the THC timing presets, and the TurboGX+ modes and clock settings. |
 | `work/notes/` | Analysis notes with file:line citations: `drivers.md` (SunOS/Solaris kernel drivers), `userland.md` (libpixrect, sundiag), `opensource.md` (NetBSD, OpenBSD, Linux, X11, MAME, TME, Sun FCode sample). |
 | `work/text`, `work/pages` | OCR text and page renders of the two Sun manuals (scratch material). |
-| `Inputs/` | Immutable source material (not modified). Only `Inputs/doc/` is in the repository. |
+| `Inputs/` | Immutable source material (not modified). Only `Inputs/doc/` and `Inputs/photos/` are in the repository. |
 
 ## Regenerate and check
 
@@ -64,7 +64,7 @@ under their owners' copyright.
 | `BT458.pdf` | Bt458 RAMDAC data sheet |
 | `BT467.pdf` | Brooktree Bt467 RAMDAC data sheet |
 | `ICS1562B.pdf` | ICS1562B pixel-clock synthesizer data sheet |
-| `HM538123B.pdf`, `TC528128B.pdf`, `KM428C256.pdf` | VRAM data sheets (extracts from 1994 data books) |
+| `HM538123B.pdf`, `TC528126B.pdf`, `TC528128B.pdf`, `KM428C256.pdf` | VRAM data sheets (extracts from 1991 and 1994 data books) |
 | `801-5399-10.pdf` | Sun *TurboGX/TurboGXplus Hardware Installation Guide*, November 1993 |
 | `Sun_FEH_Graphics_Sep2000.pdf` | Sun *Field Engineer Handbook*, graphics pages, September 2000 |
 | `IPX_cgsix_PROM_Maydell.txt` | SPARCstation IPX graphics PROM listing, annotated by Peter Maydell |
